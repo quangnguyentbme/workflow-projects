@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Workflow Dashboard</title>
+<meta name="claude:search" content="Interactive project management and workflow dashboard. Create projects, manage hierarchical tasks, build visual workflow diagrams with connectors, track progress across departments. Gantt timeline, task list, and overview views.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Project dashboard — cool slate base, blue accent */
+  --bg: #f4f6f9; --bg-card: #ffffff; --bg-hover: #eef1f6;
+  --bg-sidebar: #334155; --bg-sidebar-hover: #475569;
+  --text: #1e293b; --text-2: #64748b; --text-3: #94a3b8;
+  --text-inv: #f1f5f9;
+  --accent: #257de0; --accent-hover: #1d6bc4; --accent-light: #dbeafe;
+  --border: #e2e8f0; --border-2: #cbd5e1;
+  --radius: 8px; --radius-lg: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-lg: 0 4px 16px rgba(0,0,0,.1);
+  /* Status */
+  --st-grey: #94a3b8; --st-blue: #3b82f6; --st-orange: #f59e0b;
+  --st-green: #22c55e; --st-red: #ef4444;
+  --st-grey-bg: #f1f5f9; --st-blue-bg: #dbeafe; --st-orange-bg: #fef3c7;
+  --st-green-bg: #dcfce7; --st-red-bg: #fee2e2;
+  /* Priority */
+  --pri-low: #94a3b8; --pri-med: #3b82f6; --pri-high: #f59e0b; --pri-crit: #ef4444;
+  /* Chart */
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --series-4: #f2a600; --series-5: #ee7fac;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155;
+    --bg-sidebar: #0f172a; --bg-sidebar-hover: #1e293b;
+    --text: #f1f5f9; --text-2: #94a3b8; --text-3: #64748b;
+    --text-inv: #1e293b;
+    --accent: #60a5fa; --accent-hover: #93bbfd; --accent-light: #1e3a5f;
+    --border: #334155; --border-2: #475569;
+    --shadow: 0 1px 3px rgba(0,0,0,.3);
+    --shadow-lg: 0 4px 16px rgba(0,0,0,.4);
+    --st-grey-bg: #1e293b; --st-blue-bg: #1e3a5f; --st-orange-bg: #422006;
+    --st-green-bg: #052e16; --st-red-bg: #450a0a;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --series-4: #d28e05; --series-5: #e24d8b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f172a; --bg-card: #1e293b; --bg-hover: #334155;
+  --bg-sidebar: #0f172a; --bg-sidebar-hover: #1e293b;
+  --text: #f1f5f9; --text-2: #94a3b8; --text-3: #64748b;
+  --text-inv: #1e293b;
+  --accent: #60a5fa; --accent-hover: #93bbfd; --accent-light: #1e3a5f;
+  --border: #334155; --border-2: #475569;
+  --shadow: 0 1px 3px rgba(0,0,0,.3);
+  --shadow-lg: 0 4px 16px rgba(0,0,0,.4);
+  --st-grey-bg: #1e293b; --st-blue-bg: #1e3a5f; --st-orange-bg: #422006;
+  --st-green-bg: #052e16; --st-red-bg: #450a0a;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+  --series-4: #d28e05; --series-5: #e24d8b;
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+body{display:flex;overflow:hidden}
+
+/* Sidebar */
+.sidebar{width:240px;background:var(--bg-sidebar);display:flex;flex-direction:column;flex-shrink:0;border-right:1px solid var(--border)}
+.sidebar-logo{padding:20px;display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(255,255,255,.08)}
+.sidebar-logo svg{width:28px;height:28px;color:#60a5fa}
+.sidebar-logo span{font-weight:700;font-size:15px;color:#f1f5f9;letter-spacing:-.3px}
+.sidebar-nav{flex:1;padding:12px;overflow-y:auto}
+.nav-label{font-size:11px;font-weight:600;color:rgba(255,255,255,.35);text-transform:uppercase;letter-spacing:.8px;padding:16px 12px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius);color:rgba(255,255,255,.65);font-size:13.5px;font-weight:500;cursor:pointer;transition:all .15s}
+.nav-item:hover{background:var(--bg-sidebar-hover);color:#f1f5f9}
+.nav-item.active{background:var(--accent);color:#fff}
+.nav-item svg{width:18px;height:18px;flex-shrink:0}
+.sidebar-bottom{padding:12px;border-top:1px solid rgba(255,255,255,.08)}
+
+/* Main */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;border-bottom:1px solid var(--border);background:var(--bg-card);flex-shrink:0;gap:12px}
+.topbar-left{display:flex;align-items:center;gap:12px;min-width:0}
+.topbar h1{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-actions{display:flex;gap:8px;flex-shrink:0}
+.content{flex:1;overflow:auto;padding:24px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius);font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--bg-card);color:var(--text);transition:all .15s;white-space:nowrap;font-family:inherit}
+.btn:hover{background:var(--bg-hover);border-color:var(--border-2)}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn-danger{color:var(--st-red);border-color:var(--st-red)}
+.btn-danger:hover{background:var(--st-red);color:#fff}
+.btn svg{width:16px;height:16px}
+.btn-icon{padding:6px;border:none;background:transparent;cursor:pointer;color:var(--text-2);border-radius:var(--radius)}
+.btn-icon:hover{background:var(--bg-hover);color:var(--text)}
+
+/* Cards */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.card-title{font-size:14px;font-weight:600}
+.card-body{padding:20px}
+
+/* Status badges */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
+.badge-grey{background:var(--st-grey-bg);color:var(--st-grey)}
+.badge-blue{background:var(--st-blue-bg);color:var(--st-blue)}
+.badge-orange{background:var(--st-orange-bg);color:var(--st-orange)}
+.badge-green{background:var(--st-green-bg);color:var(--st-green)}
+.badge-red{background:var(--st-red-bg);color:var(--st-red)}
+
+/* Priority dot */
+.pri-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* Forms */
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:4px}
+.form-input{width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;background:var(--bg);color:var(--text);font-family:inherit}
+.form-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light)}
+select.form-input{cursor:pointer}
+textarea.form-input{resize:vertical;min-height:60px}
+.form-row{display:flex;gap:12px}
+.form-row .form-group{flex:1}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .2s}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal{background:var(--bg-card);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);width:90%;max-width:600px;max-height:85vh;display:flex;flex-direction:column}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.modal-header h2{font-size:16px;font-weight:700}
+.modal-body{padding:20px;overflow-y:auto;flex:1}
+.modal-footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border)}
+
+/* Progress bar */
+.progress{height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;border-radius:3px;transition:width .3s}
+
+/* Stats grid */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+.stat-card{padding:20px;border-radius:var(--radius-lg);background:var(--bg-card);border:1px solid var(--border)}
+.stat-value{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat-label{font-size:12px;color:var(--text-2);margin-top:2px;font-weight:500}
+.stat-icon{width:36px;height:36px;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.stat-icon svg{width:20px;height:20px}
+
+/* Table */
+.task-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.task-table th{text-align:left;padding:10px 12px;font-size:11px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid var(--border);position:sticky;top:0;background:var(--bg-card);z-index:1}
+.task-table td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+.task-table tr:hover td{background:var(--bg-hover)}
+.task-table .task-name{font-weight:600;color:var(--text);cursor:pointer}
+.task-table .task-name:hover{color:var(--accent)}
+.indent-1{padding-left:28px!important}
+.indent-2{padding-left:48px!important}
+.indent-3{padding-left:68px!important}
+.task-expand{cursor:pointer;display:inline-flex;align-items:center;gap:4px;color:var(--text-2);margin-right:4px}
+
+/* Search */
+.search-box{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);max-width:260px}
+.search-box input{border:none;background:transparent;outline:none;font-size:13px;color:var(--text);flex:1;font-family:inherit}
+.search-box svg{width:16px;height:16px;color:var(--text-3);flex-shrink:0}
+
+/* Filters */
+.filters-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.filter-chip{padding:5px 12px;border:1px solid var(--border);border-radius:99px;font-size:12px;cursor:pointer;background:var(--bg-card);color:var(--text-2);font-weight:500;transition:all .15s;font-family:inherit}
+.filter-chip:hover{border-color:var(--accent);color:var(--accent)}
+.filter-chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* Workflow canvas */
+.workflow-container{position:relative;overflow:hidden;flex:1;background:#f8fafc;border-radius:var(--radius-lg);border:1px solid var(--border)}
+.workflow-canvas{position:absolute;left:0;top:0;width:20000px;height:20000px;cursor:grab;transform-origin:0 0}
+.workflow-canvas.dragging{cursor:grabbing}
+.workflow-controls{position:absolute;bottom:16px;right:16px;display:flex;flex-direction:column;gap:4px;z-index:10}
+.workflow-controls .btn{box-shadow:var(--shadow-lg)}
+
+/* Workflow nodes */
+.wf-node{position:absolute;min-width:200px;max-width:280px;background:var(--bg-card);border:2px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);cursor:move;user-select:none;z-index:2;transition:box-shadow .15s}
+.wf-node:hover{box-shadow:var(--shadow-lg);z-index:5}
+.wf-node.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light)}
+.wf-node-header{padding:6px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px}
+.wf-node-status{display:inline-flex;align-items:center;flex-shrink:0}
+.wf-node-title{font-size:13px;font-weight:700;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-node-body{padding:6px 10px;font-size:11px;color:var(--text-2);display:flex;flex-direction:column;gap:2px}
+.wf-node-desc{font-size:11px;color:var(--text-2);font-style:italic;line-height:1.4;margin-bottom:2px;word-wrap:break-word}
+.wf-node-body .row{display:flex;justify-content:space-between;gap:8px}
+.wf-node-body .label{color:var(--text-3)}
+.wf-node-port{position:absolute;width:12px;height:12px;border-radius:50%;background:var(--border-2);border:2px solid var(--bg-card);cursor:crosshair;z-index:6}
+.wf-node-port:hover{background:var(--accent);transform:scale(1.3)}
+.wf-node-port.port-top{top:-6px;left:50%;transform:translateX(-50%)}
+.wf-node-port.port-bottom{bottom:-6px;left:50%;transform:translateX(-50%)}
+.wf-node-port.port-left{left:-6px;top:50%;transform:translateY(-50%)}
+.wf-node-port.port-right{right:-6px;top:50%;transform:translateY(-50%)}
+.wf-node-port:hover{transform:translateX(-50%) scale(1.3)}
+.wf-node-port.port-left:hover,.wf-node-port.port-right:hover{transform:translateY(-50%) scale(1.3)}
+.wf-node .wf-resize-handle{position:absolute;bottom:0;right:0;width:16px;height:16px;cursor:nwse-resize;z-index:7;opacity:0;transition:opacity .15s;border-radius:0 0 var(--radius-lg) 0}
+.wf-node:hover .wf-resize-handle{opacity:1}
+.wf-resize-handle::after{content:'';position:absolute;bottom:3px;right:3px;width:8px;height:8px;border-right:2px solid var(--text-3);border-bottom:2px solid var(--text-3)}
+.wf-inline-edit{cursor:text;border-radius:3px;padding:0 2px;transition:background .15s}
+.wf-inline-edit:hover{background:var(--accent-light)}
+.wf-inline-input{width:100%;padding:2px 4px;border:1px solid var(--accent);border-radius:3px;font-size:inherit;font-family:inherit;background:#fff;color:var(--text);outline:none;box-sizing:border-box}
+textarea.wf-inline-input{resize:vertical;min-height:36px;font-size:11px;line-height:1.4}
+.project-list{padding:4px 0;max-height:180px;overflow-y:auto}
+.project-item{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:var(--radius);color:rgba(255,255,255,.65);font-size:12.5px;cursor:pointer;transition:all .15s}
+.project-item:hover{background:var(--bg-sidebar-hover);color:#f1f5f9}
+.project-item.active{background:rgba(255,255,255,.12);color:#f1f5f9;font-weight:600}
+.project-item .proj-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-item .proj-delete{opacity:0;padding:2px;border-radius:3px;color:rgba(255,255,255,.4);cursor:pointer;flex-shrink:0}
+.project-item:hover .proj-delete{opacity:1}
+.project-item .proj-delete:hover{color:var(--st-red);background:rgba(255,255,255,.1)}
+.custom-field-row{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.custom-field-row .form-input{flex:1}
+.custom-field-row .remove-field{cursor:pointer;color:var(--text-3);padding:4px;font-size:14px}
+.custom-field-row .remove-field:hover{color:var(--st-red)}
+.wf-add-field{font-size:10px;color:var(--text-3);cursor:pointer;padding:2px 4px;border-radius:3px;text-align:center;margin-top:2px;transition:all .15s}
+.wf-add-field:hover{background:var(--accent-light);color:var(--accent)}
+.status-icon svg{vertical-align:middle}
+.sync-row{display:flex;gap:6px;padding:8px 12px}
+.sync-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 8px;border-radius:var(--radius);font-size:11px;font-weight:600;cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:rgba(255,255,255,.65);transition:all .15s;font-family:inherit}
+.sync-btn:hover{background:rgba(255,255,255,.12);color:#f1f5f9}
+.sync-btn svg{width:13px;height:13px;flex-shrink:0}
+.supa-status{font-size:10px;padding:2px 12px;color:rgba(255,255,255,.35)}
+
+/* Gantt */
+.gantt-container{overflow-x:auto;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-card)}
+.gantt-header{display:flex;position:sticky;top:0;z-index:5;background:var(--bg-card);border-bottom:2px solid var(--border)}
+.gantt-label-col{width:260px;flex-shrink:0;padding:10px 14px;font-size:11px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;border-right:1px solid var(--border)}
+.gantt-timeline-header{flex:1;display:flex;min-width:0}
+.gantt-day{flex:0 0 40px;text-align:center;padding:8px 0;font-size:10px;color:var(--text-3);font-weight:500;border-right:1px solid var(--border)}
+.gantt-day.weekend{background:var(--bg-hover)}
+.gantt-day.today{background:var(--accent-light);color:var(--accent);font-weight:700}
+.gantt-row{display:flex;border-bottom:1px solid var(--border)}
+.gantt-row:hover{background:var(--bg-hover)}
+.gantt-row-label{width:260px;flex-shrink:0;padding:8px 14px;font-size:12.5px;font-weight:500;border-right:1px solid var(--border);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gantt-row-timeline{flex:1;position:relative;display:flex;min-width:0}
+.gantt-cell{flex:0 0 40px;border-right:1px solid var(--border);min-height:36px}
+.gantt-cell.weekend{background:var(--bg-hover)}
+.gantt-bar{position:absolute;height:20px;top:50%;transform:translateY(-50%);border-radius:4px;min-width:8px;z-index:2;cursor:pointer;display:flex;align-items:center;padding:0 6px}
+.gantt-bar span{font-size:10px;color:#fff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gantt-today-line{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:3}
+
+/* Dept chart */
+.dept-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.dept-card{border-radius:var(--radius-lg);border:1px solid var(--border);background:var(--bg-card);padding:16px}
+.dept-card h4{font-size:13px;font-weight:600;margin-bottom:8px}
+.dept-stat{display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)}
+.dept-stat:last-child{border:none}
+.dept-stat .v{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* Empty state */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;color:var(--text-2)}
+.empty-state svg{width:48px;height:48px;color:var(--text-3);margin-bottom:16px}
+.empty-state h3{font-size:16px;color:var(--text);margin-bottom:6px}
+.empty-state p{font-size:13px;max-width:360px;margin-bottom:20px}
+
+/* Tabs */
+.view-tabs{display:flex;gap:2px;background:var(--bg);border-radius:var(--radius);padding:3px;border:1px solid var(--border)}
+.view-tab{padding:6px 14px;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text-2);transition:all .15s;border:none;background:transparent;font-family:inherit}
+.view-tab:hover{color:var(--text)}
+.view-tab.active{background:var(--bg-card);color:var(--text);box-shadow:var(--shadow)}
+
+/* Tooltip */
+.tooltip{position:fixed;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:12px;box-shadow:var(--shadow-lg);z-index:1000;pointer-events:none;max-width:260px}
+</style>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+    <span>WorkFlow Pro</span>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label" style="display:flex;justify-content:space-between;align-items:center">Projects <span style="cursor:pointer;font-size:16px;line-height:1;color:rgba(255,255,255,.5);font-weight:400" onclick="createNewProject()" title="New Project">+</span></div>
+    <div class="project-list" id="projectList"></div>
+    <div class="nav-label" style="margin-top:8px">Views</div>
+    <div class="nav-item active" data-view="overview" onclick="switchView('overview')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Overview
+    </div>
+    <div class="nav-item" data-view="workflow" onclick="switchView('workflow')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><line x1="12" y1="8" x2="5" y2="16"/><line x1="12" y1="8" x2="19" y2="16"/></svg>
+      Workflow Diagram
+    </div>
+    <div class="nav-item" data-view="tasklist" onclick="switchView('tasklist')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      Task List
+    </div>
+    <div class="nav-item" data-view="gantt" onclick="switchView('gantt')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      Timeline / Gantt
+    </div>
+    <div class="nav-label" style="margin-top:8px">Actions</div>
+    <div class="sync-row">
+      <button class="sync-btn" onclick="pushToCloud()" title="Push to Supabase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/></svg> Push</button>
+      <button class="sync-btn" onclick="pullFromCloud()" title="Pull from Supabase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 15 3 19 7 23"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg> Pull</button>
+    </div>
+    <div class="supa-status" id="supaStatus">○ Not connected</div>
+    <div class="nav-label" style="margin-top:8px">Settings</div>
+    <div class="nav-item" onclick="openProjectModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.32 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      Project Settings
+    </div>
+    <div class="nav-item" onclick="exportProject()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export Data
+    </div>
+    <div class="nav-item" onclick="document.getElementById('importFile').click()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Import Data
+    </div>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importProject(event)">
+  </nav>
+  <div class="sidebar-bottom">
+    <div class="nav-item" onclick="showSampleProject()" style="font-size:12px;color:rgba(255,255,255,.4)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+      Load Sample
+    </div>
+  </div>
+</aside>
+
+<!-- Main content -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-left">
+      <h1 id="projectTitle">New Project</h1>
+      <span id="projectStatus" class="badge badge-grey" style="cursor:pointer" onclick="openProjectModal()">Not Started</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-primary" onclick="openTaskModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Task
+      </button>
+    </div>
+  </div>
+
+  <!-- Overview View -->
+  <div class="content view-content" id="view-overview">
+    <div id="overviewContent"></div>
+  </div>
+
+  <!-- Workflow View -->
+  <div class="content view-content" id="view-workflow" style="display:none;padding:0;display:none;flex-direction:column">
+    <div style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);flex-shrink:0">
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="view-tabs">
+          <button class="view-tab active" onclick="setConnectorStyle('elbow',this)">Elbow</button>
+          <button class="view-tab" onclick="setConnectorStyle('straight',this)">Straight</button>
+          <button class="view-tab" onclick="setConnectorStyle('curved',this)">Curved</button>
+        </div>
+        <span style="font-size:12px;color:var(--text-3);margin-left:8px">Drag ports to connect • Double-click to edit</span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-sm" onclick="autoLayoutNodes()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Auto Layout
+        </button>
+        <button class="btn btn-sm" onclick="fitToScreen()">Fit</button>
+        <button class="btn btn-sm btn-primary" onclick="exportDiagramSVG()" title="Export as SVG (Vector)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          SVG
+        </button>
+        <button class="btn btn-sm" onclick="exportDiagramPNG()" title="Export as PNG">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          PNG
+        </button>
+        <button class="btn btn-sm" onclick="exportDiagramPDF()" title="Export as PDF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          PDF
+        </button>
+      </div>
+    </div>
+    <div class="workflow-container" id="workflowContainer">
+      <div class="workflow-canvas" id="workflowCanvas">
+        <svg id="connectorSvg" style="position:absolute;left:0;top:0;width:20000px;height:20000px;pointer-events:none;z-index:1"></svg>
+      </div>
+      <div class="workflow-controls">
+        <button class="btn btn-sm" onclick="zoomWorkflow(1.2)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+        </button>
+        <button class="btn btn-sm" onclick="zoomWorkflow(0.8)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task List View -->
+  <div class="content view-content" id="view-tasklist" style="display:none">
+    <div id="tasklistContent"></div>
+  </div>
+
+  <!-- Gantt View -->
+  <div class="content view-content" id="view-gantt" style="display:none">
+    <div id="ganttContent"></div>
+  </div>
+</div>
+
+<!-- Task Modal -->
+<div class="modal-overlay" id="taskModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="taskModalTitle">Add Task</h2>
+      <button class="btn-icon" onclick="closeTaskModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="taskEditId">
+      <div class="form-row">
+        <div class="form-group" style="flex:2">
+          <label>Task Name *</label>
+          <input class="form-input" id="taskName" placeholder="Enter task name">
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Task ID</label>
+          <input class="form-input" id="taskId" placeholder="Auto-generated" style="font-family:'JetBrains Mono',monospace;font-size:12px">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea class="form-input" id="taskDesc" placeholder="Task description"></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Parent Task</label>
+          <select class="form-input" id="taskParent"><option value="">— None (Top Level) —</option></select>
+        </div>
+        <div class="form-group">
+          <label>Priority</label>
+          <select class="form-input" id="taskPriority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Department</label>
+          <input class="form-input" id="taskDept" placeholder="e.g. Sales">
+        </div>
+        <div class="form-group">
+          <label>Person in Charge</label>
+          <input class="form-input" id="taskPic" placeholder="PIC name">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Start Date</label>
+          <input class="form-input" type="date" id="taskStart">
+        </div>
+        <div class="form-group">
+          <label>Deadline</label>
+          <input class="form-input" type="date" id="taskDeadline">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Status</label>
+          <select class="form-input" id="taskStatus">
+            <option value="not_started">Not Started</option>
+            <option value="in_progress">In Progress</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Progress %</label>
+          <input class="form-input" type="number" id="taskProgress" min="0" max="100" value="0">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Supporting Departments</label>
+        <input class="form-input" id="taskSupport" placeholder="Comma-separated departments">
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <textarea class="form-input" id="taskNotes" placeholder="Additional notes"></textarea>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;justify-content:space-between">Custom Fields <span style="cursor:pointer;color:var(--accent);font-size:11px;font-weight:400" onclick="addCustomFieldRow()">+ Add</span></label>
+        <div class="custom-fields-list" id="customFieldsList"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeTaskModal()">Cancel</button>
+      <button class="btn btn-danger" id="taskDeleteBtn" style="display:none" onclick="deleteCurrentTask()">Delete</button>
+      <button class="btn btn-primary" onclick="saveTask()">Save Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- Project Modal -->
+<div class="modal-overlay" id="projectModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Project Settings</h2>
+      <button class="btn-icon" onclick="closeProjectModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Project Name *</label>
+        <input class="form-input" id="projName" placeholder="Enter project name">
+      </div>
+      <div class="form-group">
+        <label>Description / Objective</label>
+        <textarea class="form-input" id="projDesc" placeholder="Project objective"></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Project Owner</label>
+          <input class="form-input" id="projOwner" placeholder="Owner name">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select class="form-input" id="projStatus">
+            <option value="not_started">Not Started</option>
+            <option value="in_progress">In Progress</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Start Date</label>
+          <input class="form-input" type="date" id="projStart">
+        </div>
+        <div class="form-group">
+          <label>Target Completion</label>
+          <input class="form-input" type="date" id="projEnd">
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:16px">
+        <label style="font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg> Supabase Cloud Sync</label>
+        <div class="form-group"><label>Supabase URL</label><input class="form-input" id="spaUrl" placeholder="https://xxxx.supabase.co"></div>
+        <div class="form-group"><label>Anon Key</label><input class="form-input" id="spaKey" placeholder="eyJhbGciOi..." type="password"></div>
+        <div class="form-group"><label>Table Name</label><input class="form-input" id="spaTable" value="workflow_projects"></div>
+        <p style="font-size:11px;color:var(--text-3);margin-top:4px">Create table: <code style="font-size:10px;background:var(--bg);padding:2px 4px;border-radius:3px">CREATE TABLE workflow_projects (project_id TEXT PRIMARY KEY, name TEXT, data JSONB, updated_at TIMESTAMPTZ DEFAULT now());</code></p>
+        <div style="margin-top:8px;padding:8px 10px;background:var(--accent-light);border-radius:var(--radius);font-size:11px;color:var(--accent)">💡 <strong>Team sharing:</strong> Để cả team xem chung data, mở file HTML bằng text editor → tìm <code>SUPA_EMBED</code> → paste anon key vào dòng <code>key: ''</code></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeProjectModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProject()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Connection Delete Modal -->
+<div class="modal-overlay" id="connModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <h2>Connection</h2>
+      <button class="btn-icon" onclick="closeConnModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p id="connInfo" style="font-size:13px;margin-bottom:12px"></p>
+      <div class="form-group">
+        <label>Relationship Type</label>
+        <select class="form-input" id="connType">
+          <option value="sequential">Sequential</option>
+          <option value="parallel">Parallel</option>
+          <option value="conditional">Conditional</option>
+          <option value="dependency">Dependency</option>
+          <option value="merge">Merge</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger" onclick="deleteConnection()">Remove</button>
+      <button class="btn btn-primary" onclick="saveConnection()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== DATA MODEL ====================
+let project = {
+  name: 'New Project', description: '', owner: '', status: 'not_started',
+  startDate: '', endDate: '', tasks: [], connections: [], nextId: 1,
+  nodePositions: {}, nodeSizes: {}
+};
+
+const STATUS_MAP = {
+  not_started: { label: 'Not Started', badge: 'badge-grey', color: 'var(--st-grey)', hex: '#94a3b8' },
+  in_progress: { label: 'In Progress', badge: 'badge-blue', color: 'var(--st-blue)', hex: '#3b82f6' },
+  pending: { label: 'Pending', badge: 'badge-orange', color: 'var(--st-orange)', hex: '#f59e0b' },
+  completed: { label: 'Completed', badge: 'badge-green', color: 'var(--st-green)', hex: '#22c55e' },
+  overdue: { label: 'Overdue', badge: 'badge-red', color: 'var(--st-red)', hex: '#ef4444' }
+};
+
+const PRI_MAP = {
+  low: { label: 'Low', color: 'var(--pri-low)' },
+  medium: { label: 'Medium', color: 'var(--pri-med)' },
+  high: { label: 'High', color: 'var(--pri-high)' },
+  critical: { label: 'Critical', color: 'var(--pri-crit)' }
+};
+
+// Date format helper: yyyy-mm-dd → dd/mm/yyyy
+function formatDate(d) {
+  if (!d) return '—';
+  const p = d.split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d;
+}
+
+// Status icon SVGs
+function statusIcon(status, size) {
+  size = size || 14;
+  const s = size;
+  const icons = {
+    not_started: `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="#94a3b8" stroke-width="1.5"/></svg>`,
+    in_progress: `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="#3b82f6" stroke-width="1.5"/><path d="M5.5 4.5L9.5 7L5.5 9.5V4.5Z" fill="#3b82f6"/></svg>`,
+    pending: `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="#f59e0b" stroke-width="1.5"/><rect x="5" y="4.5" width="1.5" height="5" rx=".5" fill="#f59e0b"/><rect x="7.5" y="4.5" width="1.5" height="5" rx=".5" fill="#f59e0b"/></svg>`,
+    completed: `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" fill="#22c55e"/><path d="M4.5 7L6.5 9L9.5 5" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    overdue: `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none"><path d="M7 1.5L13 12.5H1L7 1.5Z" stroke="#ef4444" stroke-width="1.3" fill="#fee2e2"/><line x1="7" y1="5.5" x2="7" y2="8.5" stroke="#ef4444" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="10.5" r=".75" fill="#ef4444"/></svg>`
+  };
+  return icons[status] || icons.not_started;
+}
+
+// Supabase state
+// ▼▼▼ TEAM SHARING: paste your anon key below to auto-connect for everyone ▼▼▼
+const SUPA_EMBED = {
+  url: 'https://mvxemtvhioomjxaygksl.supabase.co',
+  key: '',  // ← PASTE ANON KEY HERE for team sharing
+  table: 'workflow_projects'
+};
+// ▲▲▲ END TEAM SHARING CONFIG ▲▲▲
+let supaClient = null;
+let supaConfig = { url: 'https://mvxemtvhioomjxaygksl.supabase.co', key: '', table: 'workflow_projects' };
+
+function loadSupaConfig() {
+  // If embedded key exists, use it as default (team sharing mode)
+  if (SUPA_EMBED.key) {
+    supaConfig = { ...SUPA_EMBED };
+    return;
+  }
+  try { const c = localStorage.getItem('wfpro_supa_config'); if (c) supaConfig = JSON.parse(c); } catch(e) {}
+}
+function saveSupaConfig() {
+  localStorage.setItem('wfpro_supa_config', JSON.stringify(supaConfig));
+}
+function initSupa() {
+  if (supaConfig.url && supaConfig.key && window.supabase) {
+    try { supaClient = window.supabase.createClient(supaConfig.url, supaConfig.key); } catch(e) { supaClient = null; }
+  } else { supaClient = null; }
+  updateSyncStatus();
+}
+function updateSyncStatus() {
+  const el = document.getElementById('supaStatus');
+  if (el) el.textContent = supaClient ? '● Connected' : '○ Not connected';
+}
+async function pushToCloud() {
+  if (!supaClient) { alert('Configure Supabase in Project Settings first'); return; }
+  const btn = event.target.closest('.sync-btn'); if(btn) btn.textContent = 'Pushing…';
+  try {
+    const { error } = await supaClient.from(supaConfig.table).upsert({
+      project_id: activeProjectId,
+      name: project.name,
+      data: project,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'project_id' });
+    if (error) throw error;
+    if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Done';
+    setTimeout(() => { if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/></svg> Push'; }, 1500);
+  } catch(e) { alert('Push failed: ' + e.message); if(btn) btn.textContent = 'Push'; }
+}
+async function pullFromCloud() {
+  if (!supaClient) { alert('Configure Supabase in Project Settings first'); return; }
+  const btn = event.target.closest('.sync-btn'); if(btn) btn.textContent = 'Pulling…';
+  try {
+    const { data, error } = await supaClient.from(supaConfig.table).select('*').eq('project_id', activeProjectId).single();
+    if (error) throw error;
+    if (data && data.data) {
+      project = data.data;
+      if (!project.nodeSizes) project.nodeSizes = {};
+      if (!project.nodePositions) project.nodePositions = {};
+      if (!project.connections) project.connections = [];
+      save();
+      document.getElementById('projectTitle').textContent = project.name;
+      updateProjectBadge(); renderCurrentView();
+      if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Done';
+      setTimeout(() => { if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 15 3 19 7 23"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg> Pull'; }, 1500);
+    } else { alert('No cloud data found for this project'); if(btn) btn.textContent = 'Pull'; }
+  } catch(e) { alert('Pull failed: ' + e.message); if(btn) btn.textContent = 'Pull'; }
+}
+
+let currentView = 'overview';
+let connectorStyle = 'elbow';
+let wfZoom = 1, wfPanX = 0, wfPanY = 0;
+let dragNode = null, dragOffset = { x: 0, y: 0 };
+let connectingFrom = null, tempLine = null;
+let selectedConn = null;
+let collapsedNodes = new Set();
+let selectedNodeId = null;
+let clipboard = null;
+let projectListData = [];
+let activeProjectId = null;
+
+// ==================== PERSISTENCE ====================
+function save() {
+  try {
+    if (!activeProjectId) activeProjectId = '1';
+    localStorage.setItem('wfpro_project_' + activeProjectId, JSON.stringify(project));
+    const item = projectListData.find(p => p.id === activeProjectId);
+    if (item) item.name = project.name;
+    localStorage.setItem('wfpro_project_list', JSON.stringify(projectListData));
+    localStorage.setItem('wfpro_active_id', activeProjectId);
+    renderProjectList();
+  } catch(e) {}
+}
+function load() {
+  try {
+    const list = localStorage.getItem('wfpro_project_list');
+    if (list) projectListData = JSON.parse(list);
+    activeProjectId = localStorage.getItem('wfpro_active_id');
+    if (!list) {
+      const old = localStorage.getItem('wfpro_project');
+      if (old) {
+        activeProjectId = '1';
+        projectListData = [{ id: '1', name: (JSON.parse(old).name || 'New Project') }];
+        localStorage.setItem('wfpro_project_1', old);
+        localStorage.removeItem('wfpro_project');
+      }
+    }
+    if (!activeProjectId && projectListData.length > 0) activeProjectId = projectListData[0].id;
+    if (activeProjectId) {
+      const d = localStorage.getItem('wfpro_project_' + activeProjectId);
+      if (d) { project = JSON.parse(d); if (!project.nodeSizes) project.nodeSizes = {}; checkOverdue(); }
+    }
+    if (projectListData.length === 0) {
+      activeProjectId = '1';
+      projectListData = [{ id: '1', name: 'New Project' }];
+      save();
+    }
+    renderProjectList();
+  } catch(e) {}
+}
+
+// ==================== OVERDUE CHECK ====================
+function checkOverdue() {
+  const today = new Date().toISOString().split('T')[0];
+  project.tasks.forEach(t => {
+    if (t.deadline && t.deadline < today && t.status !== 'completed') {
+      t.status = 'overdue';
+    }
+  });
+}
+
+// ==================== PROJECT ====================
+function openProjectModal() {
+  document.getElementById('projName').value = project.name;
+  document.getElementById('projDesc').value = project.description;
+  document.getElementById('projOwner').value = project.owner;
+  document.getElementById('projStatus').value = project.status;
+  document.getElementById('projStart').value = project.startDate;
+  document.getElementById('projEnd').value = project.endDate;
+  document.getElementById('spaUrl').value = supaConfig.url || '';
+  document.getElementById('spaKey').value = supaConfig.key || '';
+  document.getElementById('spaTable').value = supaConfig.table || 'workflow_projects';
+  document.getElementById('projectModal').classList.add('open');
+}
+function closeProjectModal() { document.getElementById('projectModal').classList.remove('open'); }
+function saveProject() {
+  project.name = document.getElementById('projName').value || 'New Project';
+  project.description = document.getElementById('projDesc').value;
+  project.owner = document.getElementById('projOwner').value;
+  project.status = document.getElementById('projStatus').value;
+  project.startDate = document.getElementById('projStart').value;
+  project.endDate = document.getElementById('projEnd').value;
+  supaConfig.url = document.getElementById('spaUrl').value.trim();
+  supaConfig.key = document.getElementById('spaKey').value.trim();
+  supaConfig.table = document.getElementById('spaTable').value.trim() || 'workflow_projects';
+  saveSupaConfig(); initSupa();
+  document.getElementById('projectTitle').textContent = project.name;
+  updateProjectBadge();
+  save(); closeProjectModal(); renderCurrentView();
+}
+function updateProjectBadge() {
+  const el = document.getElementById('projectStatus');
+  const s = STATUS_MAP[project.status] || STATUS_MAP.not_started;
+  el.className = 'badge ' + s.badge;
+  el.textContent = s.label;
+}
+
+// ==================== TASK CRUD ====================
+function openTaskModal(taskId) {
+  const modal = document.getElementById('taskModal');
+  const parentSel = document.getElementById('taskParent');
+  parentSel.innerHTML = '<option value="">— None (Top Level) —</option>';
+  project.tasks.forEach(t => {
+    if (t.id !== taskId) {
+      const depth = getTaskDepth(t.id);
+      parentSel.innerHTML += `<option value="${t.id}">${'—'.repeat(depth)} ${t.name}</option>`;
+    }
+  });
+
+  if (taskId) {
+    const task = project.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    document.getElementById('taskModalTitle').textContent = 'Edit Task';
+    document.getElementById('taskEditId').value = taskId;
+    document.getElementById('taskName').value = task.name;
+    document.getElementById('taskId').value = task.taskCode || task.id;
+    document.getElementById('taskDesc').value = task.description || '';
+    document.getElementById('taskParent').value = task.parentId || '';
+    document.getElementById('taskPriority').value = task.priority;
+    document.getElementById('taskDept').value = task.department || '';
+    document.getElementById('taskPic').value = task.pic || '';
+    document.getElementById('taskStart').value = task.startDate || '';
+    document.getElementById('taskDeadline').value = task.deadline || '';
+    document.getElementById('taskStatus').value = task.status === 'overdue' ? 'in_progress' : task.status;
+    document.getElementById('taskProgress').value = task.progress || 0;
+    document.getElementById('taskSupport').value = (task.support || []).join(', ');
+    document.getElementById('taskNotes').value = task.notes || '';
+    document.getElementById('customFieldsList').innerHTML = '';
+    (task.customFields || []).forEach(cf => addCustomFieldRow(cf.key, cf.value));
+    document.getElementById('taskDeleteBtn').style.display = '';
+  } else {
+    document.getElementById('taskModalTitle').textContent = 'Add Task';
+    document.getElementById('taskEditId').value = '';
+    ['taskName','taskDesc','taskDept','taskPic','taskStart','taskDeadline','taskSupport','taskNotes'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('customFieldsList').innerHTML = '';
+    document.getElementById('taskId').value = 'T-' + project.nextId;
+    document.getElementById('taskParent').value = '';
+    document.getElementById('taskPriority').value = 'medium';
+    document.getElementById('taskStatus').value = 'not_started';
+    document.getElementById('taskProgress').value = 0;
+    document.getElementById('taskDeleteBtn').style.display = 'none';
+  }
+  modal.classList.add('open');
+  setTimeout(() => document.getElementById('taskName').focus(), 100);
+}
+function closeTaskModal() { document.getElementById('taskModal').classList.remove('open'); }
+
+function saveTask() {
+  const name = document.getElementById('taskName').value.trim();
+  if (!name) { document.getElementById('taskName').style.borderColor = 'var(--st-red)'; return; }
+  document.getElementById('taskName').style.borderColor = '';
+  const editId = document.getElementById('taskEditId').value;
+  const taskData = {
+    name,
+    taskCode: document.getElementById('taskId').value.trim() || 'T-' + project.nextId,
+    description: document.getElementById('taskDesc').value,
+    parentId: document.getElementById('taskParent').value || null,
+    priority: document.getElementById('taskPriority').value,
+    department: document.getElementById('taskDept').value,
+    pic: document.getElementById('taskPic').value,
+    startDate: document.getElementById('taskStart').value,
+    deadline: document.getElementById('taskDeadline').value,
+    status: document.getElementById('taskStatus').value,
+    progress: parseInt(document.getElementById('taskProgress').value) || 0,
+    support: document.getElementById('taskSupport').value.split(',').map(s => s.trim()).filter(Boolean),
+    notes: document.getElementById('taskNotes').value,
+    customFields: getCustomFieldsFromModal()
+  };
+
+  if (editId) {
+    const idx = project.tasks.findIndex(t => t.id === parseInt(editId));
+    if (idx !== -1) Object.assign(project.tasks[idx], taskData);
+  } else {
+    taskData.id = project.nextId++;
+    project.tasks.push(taskData);
+  }
+  checkOverdue(); propagateProgress();
+  save(); closeTaskModal(); renderCurrentView();
+  if (currentView === 'workflow') renderWorkflow();
+}
+
+function deleteCurrentTask() {
+  const editId = parseInt(document.getElementById('taskEditId').value);
+  if (!editId) return;
+  deleteTaskRecursive(editId);
+  save(); closeTaskModal(); renderCurrentView();
+  if (currentView === 'workflow') renderWorkflow();
+}
+
+function deleteTaskRecursive(id) {
+  const children = project.tasks.filter(t => t.parentId === id);
+  children.forEach(c => deleteTaskRecursive(c.id));
+  project.tasks = project.tasks.filter(t => t.id !== id);
+  project.connections = project.connections.filter(c => c.from !== id && c.to !== id);
+  delete project.nodePositions[id];
+}
+
+function duplicateTask(id) {
+  const task = project.tasks.find(t => t.id === id);
+  if (!task) return;
+  const newTask = { ...task, id: project.nextId++, name: task.name + ' (Copy)', taskCode: 'T-' + project.nextId };
+  project.tasks.push(newTask);
+  save(); renderCurrentView();
+}
+
+function getTaskDepth(id) {
+  let depth = 0, task = project.tasks.find(t => t.id === id);
+  while (task && task.parentId) {
+    depth++;
+    task = project.tasks.find(t => t.id === task.parentId);
+    if (depth > 10) break;
+  }
+  return depth;
+}
+
+function getChildren(id) {
+  return project.tasks.filter(t => t.parentId === id);
+}
+
+function getAllDescendants(id) {
+  const result = [];
+  const children = getChildren(id);
+  children.forEach(c => { result.push(c); result.push(...getAllDescendants(c.id)); });
+  return result;
+}
+
+function propagateProgress() {
+  const topTasks = project.tasks.filter(t => !t.parentId);
+  topTasks.forEach(t => calcProgress(t.id));
+}
+
+function calcProgress(id) {
+  const children = getChildren(id);
+  if (children.length === 0) return;
+  children.forEach(c => calcProgress(c.id));
+  const task = project.tasks.find(t => t.id === id);
+  const avg = Math.round(children.reduce((s, c) => s + (c.progress || 0), 0) / children.length);
+  task.progress = avg;
+  if (avg === 100) task.status = 'completed';
+  else if (avg > 0) task.status = 'in_progress';
+}
+
+// ==================== VIEW SWITCHING ====================
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.nav-item[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+  document.querySelectorAll('.view-content').forEach(el => el.style.display = 'none');
+  const target = document.getElementById('view-' + view);
+  target.style.display = view === 'workflow' ? 'flex' : '';
+  renderCurrentView();
+}
+
+function renderCurrentView() {
+  checkOverdue();
+  switch (currentView) {
+    case 'overview': renderOverview(); break;
+    case 'workflow': renderWorkflow(); break;
+    case 'tasklist': renderTaskList(); break;
+    case 'gantt': renderGantt(); break;
+  }
+  updateProjectBadge();
+}
+
+// ==================== OVERVIEW ====================
+function renderOverview() {
+  const tasks = project.tasks;
+  const total = tasks.length;
+  const completed = tasks.filter(t => t.status === 'completed').length;
+  const inProgress = tasks.filter(t => t.status === 'in_progress').length;
+  const pending = tasks.filter(t => t.status === 'pending').length;
+  const overdue = tasks.filter(t => t.status === 'overdue').length;
+  const notStarted = tasks.filter(t => t.status === 'not_started').length;
+  const pct = total ? Math.round((completed / total) * 100) : 0;
+
+  const depts = {};
+  tasks.forEach(t => { if (t.department) { if (!depts[t.department]) depts[t.department] = { total: 0, completed: 0, overdue: 0 }; depts[t.department].total++; if (t.status === 'completed') depts[t.department].completed++; if (t.status === 'overdue') depts[t.department].overdue++; }});
+
+  let deptHtml = '';
+  Object.entries(depts).forEach(([name, d]) => {
+    const dpct = d.total ? Math.round((d.completed / d.total) * 100) : 0;
+    deptHtml += `<div class="dept-card">
+      <h4>${name}</h4>
+      <div class="dept-stat"><span>Tasks</span><span class="v">${d.total}</span></div>
+      <div class="dept-stat"><span>Completed</span><span class="v" style="color:var(--st-green)">${d.completed}</span></div>
+      <div class="dept-stat"><span>Overdue</span><span class="v" style="color:var(--st-red)">${d.overdue}</span></div>
+      <div class="dept-stat"><span>Progress</span><span class="v">${dpct}%</span></div>
+      <div class="progress" style="margin-top:8px"><div class="progress-fill" style="width:${dpct}%;background:var(--accent)"></div></div>
+    </div>`;
+  });
+
+  const overdueList = tasks.filter(t => t.status === 'overdue').slice(0, 5);
+  let overdueHtml = overdueList.length ? overdueList.map(t =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="font-size:13px;font-weight:500;cursor:pointer" onclick="openTaskModal(${t.id})">${t.name}</span>
+      <span style="font-size:12px;color:var(--st-red)">${t.deadline ? formatDate(t.deadline) : '—'}</span>
+    </div>`
+  ).join('') : '<p style="font-size:13px;color:var(--text-3);padding:12px 0">No overdue tasks</p>';
+
+  const upcomingTasks = tasks.filter(t => t.deadline && t.status !== 'completed' && t.status !== 'overdue')
+    .sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5);
+  let upcomingHtml = upcomingTasks.length ? upcomingTasks.map(t =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="pri-dot" style="background:${PRI_MAP[t.priority]?.color || 'var(--text-3)'}"></div>
+        <span style="font-size:13px;font-weight:500;cursor:pointer" onclick="openTaskModal(${t.id})">${t.name}</span>
+      </div>
+      <span style="font-size:12px;color:var(--text-2)">${t.deadline ? formatDate(t.deadline) : '—'}</span>
+    </div>`
+  ).join('') : '<p style="font-size:13px;color:var(--text-3);padding:12px 0">No upcoming deadlines</p>';
+
+  // Status pie chart
+  const pieData = [
+    { label: 'Completed', value: completed, color: 'var(--st-green)' },
+    { label: 'In Progress', value: inProgress, color: 'var(--st-blue)' },
+    { label: 'Pending', value: pending, color: 'var(--st-orange)' },
+    { label: 'Not Started', value: notStarted, color: 'var(--st-grey)' },
+    { label: 'Overdue', value: overdue, color: 'var(--st-red)' },
+  ].filter(d => d.value > 0);
+
+  let pieSvg = '';
+  if (total > 0) {
+    let angle = 0;
+    const cx = 60, cy = 60, r = 50;
+    pieData.forEach(d => {
+      const pct2 = d.value / total;
+      const a1 = angle;
+      const a2 = angle + pct2 * Math.PI * 2;
+      const large = pct2 > 0.5 ? 1 : 0;
+      const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+      const x2 = cx + r * Math.cos(a2), y2 = cy + r * Math.sin(a2);
+      if (pct2 >= 1) {
+        pieSvg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${d.color}"/>`;
+      } else {
+        pieSvg += `<path d="M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} Z" fill="${d.color}"/>`;
+      }
+      angle = a2;
+    });
+  }
+
+  const legendHtml = pieData.map(d =>
+    `<div style="display:flex;align-items:center;gap:6px;font-size:12px"><div style="width:10px;height:10px;border-radius:2px;background:${d.color}"></div>${d.label}: ${d.value}</div>`
+  ).join('');
+
+  document.getElementById('overviewContent').innerHTML = total === 0 ?
+    `<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      <h3>No Tasks Yet</h3>
+      <p>Start by configuring your project settings and adding tasks to build your workflow.</p>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="openProjectModal()">Project Settings</button>
+        <button class="btn btn-primary" onclick="openTaskModal()">Add First Task</button>
+      </div>
+    </div>` :
+    `${project.description ? `<p style="font-size:13px;color:var(--text-2);margin-bottom:20px">${project.description}${project.owner ? ' • Owner: <strong>' + project.owner + '</strong>' : ''}${project.endDate ? ' • Target: <strong>' + formatDate(project.endDate) + '</strong>' : ''}</p>` : ''}
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon" style="background:var(--accent-light)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></div>
+        <div class="stat-value">${total}</div>
+        <div class="stat-label">Total Tasks</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:var(--st-green-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--st-green)" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+        <div class="stat-value" style="color:var(--st-green)">${completed}</div>
+        <div class="stat-label">Completed</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:var(--st-blue-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--st-blue)" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <div class="stat-value" style="color:var(--st-blue)">${inProgress}</div>
+        <div class="stat-label">In Progress</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon" style="background:var(--st-red-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--st-red)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+        <div class="stat-value" style="color:var(--st-red)">${overdue}</div>
+        <div class="stat-label">Overdue</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:24px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <span style="font-size:14px;font-weight:600">Overall Progress</span>
+        <span style="font-size:20px;font-weight:700;font-variant-numeric:tabular-nums">${pct}%</span>
+      </div>
+      <div class="progress" style="height:10px"><div class="progress-fill" style="width:${pct}%;background:${pct === 100 ? 'var(--st-green)' : 'var(--accent)'}"></div></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Status Distribution</span></div>
+        <div class="card-body" style="display:flex;align-items:center;gap:20px">
+          <svg viewBox="0 0 120 120" width="120" height="120" style="flex-shrink:0">${pieSvg || '<circle cx="60" cy="60" r="50" fill="var(--border)"/>'}</svg>
+          <div style="display:flex;flex-direction:column;gap:6px">${legendHtml || '<span style="font-size:12px;color:var(--text-3)">No data</span>'}</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Overdue Tasks</span></div>
+        <div class="card-body">${overdueHtml}</div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Upcoming Deadlines</span></div>
+        <div class="card-body">${upcomingHtml}</div>
+      </div>
+    </div>
+
+    ${Object.keys(depts).length ? `<div style="margin-top:24px"><h3 style="font-size:14px;font-weight:600;margin-bottom:12px">Department Performance</h3><div class="dept-grid">${deptHtml}</div></div>` : ''}`;
+}
+
+// ==================== TASK LIST ====================
+function renderTaskList() {
+  const tasks = project.tasks;
+  if (tasks.length === 0) {
+    document.getElementById('tasklistContent').innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <h3>No Tasks</h3><p>Add tasks to see them here.</p>
+      <button class="btn btn-primary" onclick="openTaskModal()">Add Task</button>
+    </div>`;
+    return;
+  }
+
+  const topTasks = tasks.filter(t => !t.parentId);
+
+  function renderRow(task, depth) {
+    const s = STATUS_MAP[task.status] || STATUS_MAP.not_started;
+    const p = PRI_MAP[task.priority] || PRI_MAP.medium;
+    const children = getChildren(task.id);
+    const hasChildren = children.length > 0;
+    const isCollapsed = collapsedNodes.has(task.id);
+    let html = `<tr>
+      <td class="indent-${Math.min(depth, 3)}" style="padding-left:${12 + depth * 20}px!important">
+        ${hasChildren ? `<span class="task-expand" onclick="toggleCollapse(${task.id})">${isCollapsed ? '▶' : '▼'}</span>` : '<span style="display:inline-block;width:16px"></span>'}
+        <span class="task-name" onclick="openTaskModal(${task.id})">${task.name}</span>
+      </td>
+      <td><span class="badge ${s.badge}">${statusIcon(task.status,12)} ${s.label}</span></td>
+      <td><div class="pri-dot" style="background:${p.color}" title="${p.label}"></div></td>
+      <td style="font-size:12px">${task.department || '—'}</td>
+      <td style="font-size:12px">${task.pic || '—'}</td>
+      <td style="font-size:12px">${task.deadline ? formatDate(task.deadline) : '—'}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="progress" style="width:60px"><div class="progress-fill" style="width:${task.progress}%;background:${task.progress === 100 ? 'var(--st-green)' : 'var(--accent)'}"></div></div>
+          <span style="font-size:11px;font-variant-numeric:tabular-nums;color:var(--text-2)">${task.progress}%</span>
+        </div>
+      </td>
+      <td>
+        <div style="display:flex;gap:2px">
+          <button class="btn-icon" title="Edit" onclick="openTaskModal(${task.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+          <button class="btn-icon" title="Duplicate" onclick="duplicateTask(${task.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+        </div>
+      </td>
+    </tr>`;
+    if (!isCollapsed && hasChildren) {
+      children.forEach(c => { html += renderRow(c, depth + 1); });
+    }
+    return html;
+  }
+
+  let rows = '';
+  topTasks.forEach(t => { rows += renderRow(t, 0); });
+
+  document.getElementById('tasklistContent').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input placeholder="Search tasks…" oninput="filterTasks(this.value)">
+      </div>
+      <div class="filters-row" style="margin:0">
+        <span style="font-size:12px;color:var(--text-3);margin-right:4px">Filter:</span>
+        <button class="filter-chip active" onclick="filterStatus('all',this)">All</button>
+        <button class="filter-chip" onclick="filterStatus('in_progress',this)">In Progress</button>
+        <button class="filter-chip" onclick="filterStatus('overdue',this)">Overdue</button>
+        <button class="filter-chip" onclick="filterStatus('completed',this)">Completed</button>
+      </div>
+    </div>
+    <div class="card" style="overflow:auto;max-height:calc(100vh - 200px)">
+      <table class="task-table" id="taskTable">
+        <thead><tr>
+          <th>Task</th><th>Status</th><th style="width:30px">Pri</th><th>Department</th><th>PIC</th><th>Deadline</th><th>Progress</th><th style="width:60px"></th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+function toggleCollapse(id) {
+  if (collapsedNodes.has(id)) collapsedNodes.delete(id); else collapsedNodes.add(id);
+  renderTaskList();
+}
+
+function filterTasks(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('#taskTable tbody tr').forEach(row => {
+    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function filterStatus(status, btn) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#taskTable tbody tr').forEach(row => {
+    if (status === 'all') { row.style.display = ''; return; }
+    const badge = row.querySelector('.badge');
+    const st = STATUS_MAP[status];
+    row.style.display = badge && badge.textContent === st.label ? '' : 'none';
+  });
+}
+
+// ==================== GANTT ====================
+function renderGantt() {
+  const tasks = project.tasks.filter(t => t.startDate || t.deadline);
+  if (tasks.length === 0) {
+    document.getElementById('ganttContent').innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      <h3>No Timeline Data</h3><p>Add dates to your tasks to see them on the Gantt chart.</p>
+    </div>`;
+    return;
+  }
+
+  const allDates = tasks.flatMap(t => [t.startDate, t.deadline].filter(Boolean));
+  let minDate = new Date(Math.min(...allDates.map(d => new Date(d))));
+  let maxDate = new Date(Math.max(...allDates.map(d => new Date(d))));
+  minDate.setDate(minDate.getDate() - 3);
+  maxDate.setDate(maxDate.getDate() + 5);
+
+  const days = [];
+  const d = new Date(minDate);
+  while (d <= maxDate) {
+    days.push(new Date(d));
+    d.setDate(d.getDate() + 1);
+  }
+
+  const today = new Date().toISOString().split('T')[0];
+  const dayWidth = 40;
+
+  let headerHtml = days.map(day => {
+    const ds = day.toISOString().split('T')[0];
+    const dow = day.getDay();
+    const cls = ds === today ? 'today' : (dow === 0 || dow === 6 ? 'weekend' : '');
+    return `<div class="gantt-day ${cls}">${day.getDate()}<br>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dow]}</div>`;
+  }).join('');
+
+  let rowsHtml = '';
+  const topTasks = project.tasks.filter(t => !t.parentId);
+
+  function renderGanttRow(task, depth) {
+    const s = STATUS_MAP[task.status] || STATUS_MAP.not_started;
+    const start = task.startDate || task.deadline;
+    const end = task.deadline || task.startDate;
+    if (!start) return '';
+
+    const startIdx = days.findIndex(d => d.toISOString().split('T')[0] >= start);
+    const endIdx = days.findIndex(d => d.toISOString().split('T')[0] >= end);
+    const left = Math.max(0, startIdx) * dayWidth;
+    const width = Math.max(dayWidth, (Math.max(endIdx, startIdx) - Math.max(0, startIdx) + 1) * dayWidth - 4);
+
+    const cells = days.map(day => {
+      const dow = day.getDay();
+      const ds = day.toISOString().split('T')[0];
+      return `<div class="gantt-cell ${dow === 0 || dow === 6 ? 'weekend' : ''} ${ds === today ? 'today' : ''}"></div>`;
+    }).join('');
+
+    const todayIdx = days.findIndex(d => d.toISOString().split('T')[0] === today);
+    const todayLine = todayIdx >= 0 ? `<div class="gantt-today-line" style="left:${todayIdx * dayWidth + dayWidth / 2}px"></div>` : '';
+
+    let html = `<div class="gantt-row">
+      <div class="gantt-row-label" style="padding-left:${14 + depth * 16}px">
+        <div class="pri-dot" style="background:${s.color}"></div>
+        <span style="cursor:pointer" onclick="openTaskModal(${task.id})">${task.name}</span>
+      </div>
+      <div class="gantt-row-timeline" style="min-width:${days.length * dayWidth}px">
+        ${cells}${todayLine}
+        <div class="gantt-bar" style="left:${left + 2}px;width:${width}px;background:${s.hex}" title="${task.name}: ${start} → ${end}" onclick="openTaskModal(${task.id})">
+          <span>${task.name}</span>
+        </div>
+      </div>
+    </div>`;
+
+    getChildren(task.id).forEach(c => { html += renderGanttRow(c, depth + 1); });
+    return html;
+  }
+
+  topTasks.forEach(t => { rowsHtml += renderGanttRow(t, 0); });
+  // Also add orphan tasks with dates
+  project.tasks.filter(t => t.parentId && !project.tasks.find(p => p.id === t.parentId) && (t.startDate || t.deadline))
+    .forEach(t => { rowsHtml += renderGanttRow(t, 0); });
+
+  document.getElementById('ganttContent').innerHTML = `
+    <div class="gantt-container" style="max-height:calc(100vh - 160px)">
+      <div class="gantt-header">
+        <div class="gantt-label-col">Task</div>
+        <div class="gantt-timeline-header" style="min-width:${days.length * dayWidth}px">${headerHtml}</div>
+      </div>
+      ${rowsHtml}
+    </div>`;
+}
+
+// ==================== WORKFLOW DIAGRAM ====================
+function renderWorkflow() {
+  const canvas = document.getElementById('workflowCanvas');
+  // Clear existing nodes
+  canvas.querySelectorAll('.wf-node').forEach(n => n.remove());
+
+  if (project.tasks.length === 0) {
+    canvas.innerHTML = `<svg id="connectorSvg" style="position:absolute;left:0;top:0;width:20000px;height:20000px;pointer-events:none;z-index:1"></svg>
+      <div class="empty-state" style="position:absolute;inset:0">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><line x1="12" y1="8" x2="5" y2="16"/><line x1="12" y1="8" x2="19" y2="16"/></svg>
+        <h3>Empty Workflow</h3><p>Add tasks and they'll appear as nodes here. Drag between ports to connect them.</p>
+      </div>`;
+    return;
+  }
+
+  // Create nodes for each task
+  project.tasks.forEach(task => {
+    const pos = project.nodePositions[task.id] || { x: 50 + Math.random() * 400, y: 50 + Math.random() * 400 };
+    project.nodePositions[task.id] = pos;
+    const s = STATUS_MAP[task.status] || STATUS_MAP.not_started;
+
+    const node = document.createElement('div');
+    node.className = 'wf-node';
+    node.dataset.id = task.id;
+    node.style.left = pos.x + 'px';
+    node.style.top = pos.y + 'px';
+    node.innerHTML = `
+      <div class="wf-node-port port-top" data-port="top" data-id="${task.id}"></div>
+      <div class="wf-node-port port-bottom" data-port="bottom" data-id="${task.id}"></div>
+      <div class="wf-node-port port-left" data-port="left" data-id="${task.id}"></div>
+      <div class="wf-node-port port-right" data-port="right" data-id="${task.id}"></div>
+      <div class="wf-resize-handle" data-id="${task.id}"></div>
+      <div class="wf-node-header">
+        <div class="wf-node-status">${statusIcon(task.status)}</div>
+        <div class="wf-node-title wf-inline-edit" data-field="name" data-id="${task.id}">${task.name}</div>
+      </div>
+      <div class="wf-node-body">
+        <div class="wf-node-desc wf-inline-edit" data-field="description" data-id="${task.id}">${task.description || ''}</div>
+        <div class="row"><span class="label">Dept</span><span class="wf-inline-edit" data-field="department" data-id="${task.id}">${task.department || '—'}</span></div>
+        <div class="row"><span class="label">PIC</span><span class="wf-inline-edit" data-field="pic" data-id="${task.id}">${task.pic || '—'}</span></div>
+        <div class="row"><span class="label">Deadline</span><span class="wf-inline-edit" data-field="deadline" data-id="${task.id}">${task.deadline ? formatDate(task.deadline) : '—'}</span></div>
+        ${(task.customFields||[]).map(cf=>'<div class="row"><span class="label">'+cf.key+'</span><span class="wf-inline-edit" data-field="cf:'+cf.key+'" data-id="'+task.id+'">'+(cf.value||'—')+'</span></div>').join('')}
+        <div class="wf-add-field" onclick="event.stopPropagation();addFieldToNode(${task.id})">+ field</div>
+        <div class="progress" style="margin-top:2px"><div class="progress-fill" style="width:${task.progress}%;background:${s.color}"></div></div>
+      </div>`;
+    canvas.appendChild(node);
+
+    // Node drag
+    node.addEventListener('mousedown', e => {
+      if (e.target.classList.contains('wf-node-port')) return;
+      if (e.target.closest('.wf-inline-edit') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      dragNode = node;
+      const rect = node.getBoundingClientRect();
+      dragOffset.x = e.clientX - rect.left;
+      dragOffset.y = e.clientY - rect.top;
+      node.style.zIndex = 100;
+      e.preventDefault();
+    });
+
+    // Double click to edit
+    node.addEventListener('dblclick', e => { if (e.target.closest('.wf-inline-edit') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; openTaskModal(task.id); });
+
+    node.addEventListener('click', e => {
+      if (e.target.closest('.wf-inline-edit,.wf-node-port,.wf-resize-handle,.wf-add-field') || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      document.querySelectorAll('.wf-node').forEach(n => n.classList.remove('selected'));
+      node.classList.add('selected'); selectedNodeId = task.id;
+    });
+
+    // Apply saved size
+    const savedSize = project.nodeSizes && project.nodeSizes[task.id];
+    if (savedSize) { node.style.width = savedSize.w + 'px'; node.style.minWidth = savedSize.w + 'px'; node.style.maxWidth = 'none'; }
+
+    // Resize handle
+    const resizeHandle = node.querySelector('.wf-resize-handle');
+    if (resizeHandle) {
+      resizeHandle.addEventListener('mousedown', e => {
+        e.stopPropagation();
+        const startX = e.clientX, startW = node.offsetWidth;
+        const tid = task.id;
+        const onMove = ev => {
+          const newW = Math.max(140, startW + (ev.clientX - startX) / wfZoom);
+          node.style.width = newW + 'px';
+          node.style.minWidth = newW + 'px';
+          node.style.maxWidth = 'none';
+          drawConnectors();
+        };
+        const onUp = () => {
+          if (!project.nodeSizes) project.nodeSizes = {};
+          project.nodeSizes[tid] = { w: node.offsetWidth };
+          save();
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+
+    // Inline edit on click
+    node.querySelectorAll('.wf-inline-edit').forEach(el => {
+      el.addEventListener('click', e => { e.stopPropagation(); startInlineEdit(el); });
+    });
+
+    // Port drag for connections
+    node.querySelectorAll('.wf-node-port').forEach(port => {
+      port.addEventListener('mousedown', e => {
+        e.stopPropagation();
+        connectingFrom = { id: parseInt(port.dataset.id), port: port.dataset.port, el: port };
+        const svg = document.getElementById('connectorSvg');
+        tempLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        const pr = getPortCenter(port);
+        tempLine.setAttribute('x1', pr.x); tempLine.setAttribute('y1', pr.y);
+        tempLine.setAttribute('x2', pr.x); tempLine.setAttribute('y2', pr.y);
+        tempLine.setAttribute('stroke', 'var(--accent)');
+        tempLine.setAttribute('stroke-width', '2');
+        tempLine.setAttribute('stroke-dasharray', '6,4');
+        svg.appendChild(tempLine);
+      });
+    });
+  });
+
+  updateTransform();
+  drawConnectors();
+}
+
+function getPortCenter(portEl) {
+  const node = portEl.closest('.wf-node');
+  const nX = parseFloat(node.style.left);
+  const nY = parseFloat(node.style.top);
+  const nW = node.offsetWidth;
+  const nH = node.offsetHeight;
+  const port = portEl.dataset.port;
+  switch (port) {
+    case 'top': return { x: nX + nW / 2, y: nY };
+    case 'bottom': return { x: nX + nW / 2, y: nY + nH };
+    case 'left': return { x: nX, y: nY + nH / 2 };
+    case 'right': return { x: nX + nW, y: nY + nH / 2 };
+  }
+  return { x: nX, y: nY };
+}
+
+function getNodePortCenter(taskId, preferPort) {
+  const node = document.querySelector(`.wf-node[data-id="${taskId}"]`);
+  if (!node) return { x: 0, y: 0 };
+  const port = node.querySelector(`.wf-node-port[data-port="${preferPort || 'bottom'}"]`);
+  return port ? getPortCenter(port) : { x: parseFloat(node.style.left), y: parseFloat(node.style.top) };
+}
+
+function findBestPorts(fromId, toId) {
+  const fromNode = document.querySelector(`.wf-node[data-id="${fromId}"]`);
+  const toNode = document.querySelector(`.wf-node[data-id="${toId}"]`);
+  if (!fromNode || !toNode) return { fromPort: 'bottom', toPort: 'top' };
+  const fX = parseFloat(fromNode.style.left) + fromNode.offsetWidth / 2;
+  const fY = parseFloat(fromNode.style.top) + fromNode.offsetHeight / 2;
+  const tX = parseFloat(toNode.style.left) + toNode.offsetWidth / 2;
+  const tY = parseFloat(toNode.style.top) + toNode.offsetHeight / 2;
+  const dx = tX - fX, dy = tY - fY;
+  if (Math.abs(dy) > Math.abs(dx)) {
+    return dy > 0 ? { fromPort: 'bottom', toPort: 'top' } : { fromPort: 'top', toPort: 'bottom' };
+  } else {
+    return dx > 0 ? { fromPort: 'right', toPort: 'left' } : { fromPort: 'left', toPort: 'right' };
+  }
+}
+
+function drawConnectors() {
+  const svg = document.getElementById('connectorSvg');
+  svg.querySelectorAll('path,line,g').forEach(el => { if (el !== tempLine) el.remove(); });
+
+  project.connections.forEach(conn => {
+    const ports = findBestPorts(conn.from, conn.to);
+    const p1 = getNodePortCenter(conn.from, ports.fromPort);
+    const p2 = getNodePortCenter(conn.to, ports.toPort);
+    if (p1.x === 0 && p1.y === 0) return;
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.style.cursor = 'pointer';
+    g.style.pointerEvents = 'all';
+
+    let path;
+    if (connectorStyle === 'straight') {
+      path = `M${p1.x},${p1.y} L${p2.x},${p2.y}`;
+    } else if (connectorStyle === 'curved') {
+      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      const cp1x = p1.x, cp1y = my;
+      const cp2x = p2.x, cp2y = my;
+      path = `M${p1.x},${p1.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
+    } else {
+      // Elbow
+      const mx = (p1.x + p2.x) / 2;
+      if (ports.fromPort === 'bottom' || ports.fromPort === 'top') {
+        const my = (p1.y + p2.y) / 2;
+        path = `M${p1.x},${p1.y} L${p1.x},${my} L${p2.x},${my} L${p2.x},${p2.y}`;
+      } else {
+        path = `M${p1.x},${p1.y} L${mx},${p1.y} L${mx},${p2.y} L${p2.x},${p2.y}`;
+      }
+    }
+
+    // Hit area
+    const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hitPath.setAttribute('d', path);
+    hitPath.setAttribute('stroke', 'transparent');
+    hitPath.setAttribute('stroke-width', '12');
+    hitPath.setAttribute('fill', 'none');
+    g.appendChild(hitPath);
+
+    const visPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    visPath.setAttribute('d', path);
+    const typeColors = { sequential: 'var(--accent)', parallel: 'var(--series-3)', conditional: 'var(--series-4)', dependency: 'var(--series-2)', merge: 'var(--series-5)' };
+    visPath.setAttribute('stroke', typeColors[conn.type] || 'var(--accent)');
+    visPath.setAttribute('stroke-width', '2');
+    visPath.setAttribute('fill', 'none');
+    if (conn.type === 'conditional') visPath.setAttribute('stroke-dasharray', '6,4');
+    visPath.setAttribute('marker-end', 'url(#arrowhead)');
+    g.appendChild(visPath);
+
+    g.addEventListener('click', () => {
+      selectedConn = conn;
+      const fromTask = project.tasks.find(t => t.id === conn.from);
+      const toTask = project.tasks.find(t => t.id === conn.to);
+      document.getElementById('connInfo').textContent = `${fromTask?.name || '?'} → ${toTask?.name || '?'}`;
+      document.getElementById('connType').value = conn.type || 'sequential';
+      document.getElementById('connModal').classList.add('open');
+    });
+
+    svg.appendChild(g);
+  });
+
+  // Ensure arrowhead marker exists
+  if (!svg.querySelector('#arrowhead')) {
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    defs.innerHTML = `<marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="var(--accent)"/>
+    </marker>`;
+    svg.prepend(defs);
+  }
+}
+
+function closeConnModal() { document.getElementById('connModal').classList.remove('open'); selectedConn = null; }
+function deleteConnection() {
+  if (!selectedConn) return;
+  project.connections = project.connections.filter(c => c !== selectedConn);
+  save(); closeConnModal(); drawConnectors();
+}
+function saveConnection() {
+  if (!selectedConn) return;
+  selectedConn.type = document.getElementById('connType').value;
+  save(); closeConnModal(); drawConnectors();
+}
+
+// Canvas pan & zoom
+const container = document.getElementById('workflowContainer');
+const canvas2 = document.getElementById('workflowCanvas');
+
+function updateTransform() {
+  canvas2.style.transform = `translate(${wfPanX}px,${wfPanY}px) scale(${wfZoom})`;
+  canvas2.style.transformOrigin = '0 0';
+}
+
+container.addEventListener('mousedown', e => {
+  if (e.target === container || e.target === canvas2 || e.target.tagName === 'svg') {
+    selectedNodeId = null; document.querySelectorAll('.wf-node').forEach(n => n.classList.remove('selected'));
+    const startX = e.clientX - wfPanX, startY = e.clientY - wfPanY;
+    canvas2.classList.add('dragging');
+    const onMove = ev => { wfPanX = ev.clientX - startX; wfPanY = ev.clientY - startY; updateTransform(); };
+    const onUp = () => { canvas2.classList.remove('dragging'); document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+});
+
+container.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY > 0 ? 0.9 : 1.1;
+  wfZoom = Math.max(0.2, Math.min(3, wfZoom * factor));
+  updateTransform();
+}, { passive: false });
+
+document.addEventListener('mousemove', e => {
+  if (dragNode) {
+    const rect = container.getBoundingClientRect();
+    const x = (e.clientX - rect.left - wfPanX) / wfZoom - dragOffset.x;
+    const y = (e.clientY - rect.top - wfPanY) / wfZoom - dragOffset.y;
+    dragNode.style.left = x + 'px';
+    dragNode.style.top = y + 'px';
+    project.nodePositions[parseInt(dragNode.dataset.id)] = { x, y };
+    drawConnectors();
+  }
+  if (connectingFrom && tempLine) {
+    const rect = container.getBoundingClientRect();
+    const x = (e.clientX - rect.left - wfPanX) / wfZoom;
+    const y = (e.clientY - rect.top - wfPanY) / wfZoom;
+    tempLine.setAttribute('x2', x);
+    tempLine.setAttribute('y2', y);
+  }
+});
+
+document.addEventListener('mouseup', e => {
+  if (dragNode) {
+    dragNode.style.zIndex = '';
+    save();
+    dragNode = null;
+  }
+  if (connectingFrom) {
+    if (tempLine) tempLine.remove();
+    tempLine = null;
+    // Check if dropped on a port
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    if (target && target.classList.contains('wf-node-port')) {
+      const toId = parseInt(target.dataset.id);
+      if (toId !== connectingFrom.id) {
+        const exists = project.connections.find(c => c.from === connectingFrom.id && c.to === toId);
+        if (!exists) {
+          project.connections.push({ from: connectingFrom.id, to: toId, type: 'sequential' });
+          save();
+          drawConnectors();
+        }
+      }
+    }
+    connectingFrom = null;
+  }
+});
+
+function zoomWorkflow(factor) {
+  wfZoom = Math.max(0.2, Math.min(3, wfZoom * factor));
+  updateTransform();
+}
+
+function fitToScreen() {
+  if (project.tasks.length === 0) return;
+  const positions = Object.values(project.nodePositions);
+  if (positions.length === 0) return;
+  const minX = Math.min(...positions.map(p => p.x)) - 40;
+  const minY = Math.min(...positions.map(p => p.y)) - 40;
+  const maxX = Math.max(...positions.map(p => p.x)) + 300;
+  const maxY = Math.max(...positions.map(p => p.y)) + 200;
+  const cRect = container.getBoundingClientRect();
+  const scaleX = cRect.width / (maxX - minX);
+  const scaleY = cRect.height / (maxY - minY);
+  wfZoom = Math.min(scaleX, scaleY, 1.5);
+  wfPanX = -minX * wfZoom + 20;
+  wfPanY = -minY * wfZoom + 20;
+  updateTransform();
+}
+
+function setConnectorStyle(style, btn) {
+  connectorStyle = style;
+  document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  drawConnectors();
+}
+
+function autoLayoutNodes() {
+  const topTasks = project.tasks.filter(t => !t.parentId);
+  let x = 60, y = 60;
+  const colWidth = 280, rowHeight = 140;
+
+  function layoutTree(task, depth, col) {
+    project.nodePositions[task.id] = { x: col * colWidth, y: depth * rowHeight };
+    const children = getChildren(task.id);
+    children.forEach((c, i) => layoutTree(c, depth + 1, col + i));
+  }
+
+  topTasks.forEach((t, i) => {
+    const descendants = getAllDescendants(t.id).length;
+    layoutTree(t, 0, x / colWidth);
+    x += Math.max(1, descendants + 1) * colWidth;
+  });
+
+  save(); renderWorkflow();
+  setTimeout(fitToScreen, 100);
+}
+
+// ==================== EXPORT / IMPORT ====================
+function exportProject() {
+  const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = (project.name || 'project').replace(/\s+/g, '_') + '.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importProject(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (data.tasks) {
+        project = data;
+        if (!project.nodePositions) project.nodePositions = {};
+        if (!project.connections) project.connections = [];
+        if (!project.nodeSizes) project.nodeSizes = {};
+        const impId = Date.now().toString();
+        activeProjectId = impId;
+        projectListData.push({ id: impId, name: project.name || 'Imported' });
+        save();
+        document.getElementById('projectTitle').textContent = project.name;
+        updateProjectBadge();
+        renderCurrentView();
+      }
+    } catch(err) { alert('Invalid file'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ==================== PROJECT LIST ====================
+function renderProjectList() {
+  const c = document.getElementById('projectList');
+  if (!c) return;
+  c.innerHTML = projectListData.map(p => {
+    const act = p.id === activeProjectId ? ' active' : '';
+    const del = projectListData.length > 1 ? '<span class="proj-delete" onclick="event.stopPropagation();deleteProject(\''+p.id+'\')" title="Delete">✕</span>' : '';
+    return '<div class="project-item'+act+'" onclick="switchProject(\''+p.id+'\')"><span class="proj-name">'+p.name+'</span>'+del+'</div>';
+  }).join('');
+}
+
+function switchProject(id) {
+  if (id === activeProjectId) return;
+  activeProjectId = id;
+  const d = localStorage.getItem('wfpro_project_' + id);
+  if (d) { project = JSON.parse(d); if (!project.nodeSizes) project.nodeSizes = {}; if (!project.nodePositions) project.nodePositions = {}; if (!project.connections) project.connections = []; }
+  else { project = {name:'New Project',description:'',owner:'',status:'not_started',startDate:'',endDate:'',tasks:[],connections:[],nextId:1,nodePositions:{},nodeSizes:{}}; }
+  localStorage.setItem('wfpro_active_id', id);
+  document.getElementById('projectTitle').textContent = project.name;
+  updateProjectBadge(); renderProjectList(); renderCurrentView();
+}
+
+function createNewProject() {
+  const id = Date.now().toString();
+  project = {name:'New Project',description:'',owner:'',status:'not_started',startDate:'',endDate:'',tasks:[],connections:[],nextId:1,nodePositions:{},nodeSizes:{}};
+  activeProjectId = id;
+  projectListData.push({ id, name: 'New Project' });
+  save();
+  document.getElementById('projectTitle').textContent = project.name;
+  updateProjectBadge(); renderCurrentView();
+}
+
+function deleteProject(id) {
+  if (projectListData.length <= 1) return;
+  if (!confirm('Delete this project?')) return;
+  projectListData = projectListData.filter(p => p.id !== id);
+  localStorage.removeItem('wfpro_project_' + id);
+  if (activeProjectId === id) switchProject(projectListData[0].id);
+  else { localStorage.setItem('wfpro_project_list', JSON.stringify(projectListData)); renderProjectList(); }
+}
+
+// ==================== CUSTOM FIELDS ====================
+function addCustomFieldRow(key, value) {
+  key = key || ''; value = value || '';
+  const list = document.getElementById('customFieldsList');
+  const row = document.createElement('div');
+  row.className = 'custom-field-row';
+  row.innerHTML = '<input class="form-input" placeholder="Field name" value="'+key+'" style="flex:1"><input class="form-input" placeholder="Value" value="'+value+'" style="flex:1"><span class="remove-field" onclick="this.parentElement.remove()">✕</span>';
+  list.appendChild(row);
+}
+
+function getCustomFieldsFromModal() {
+  const rows = document.querySelectorAll('#customFieldsList .custom-field-row');
+  const fields = [];
+  rows.forEach(r => { const ins = r.querySelectorAll('input'); const k = ins[0].value.trim(); if(k) fields.push({key:k,value:ins[1].value.trim()}); });
+  return fields;
+}
+
+function addFieldToNode(taskId) {
+  const name = prompt('Field name:');
+  if (!name || !name.trim()) return;
+  const task = project.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  if (!task.customFields) task.customFields = [];
+  task.customFields.push({ key: name.trim(), value: '' });
+  save(); renderWorkflow();
+}
+
+// ==================== SAMPLE DATA ====================
+function showSampleProject() {
+  project = {
+    name: 'Route Launch — PQC–ALA',
+    description: 'Launch new Phu Quoc to Almaty route for Summer 2027 season',
+    owner: 'Quang',
+    status: 'in_progress',
+    startDate: '2026-12-01',
+    endDate: '2027-04-30',
+    nextId: 12,
+    nodePositions: {},
+    connections: [],
+    tasks: [
+      { id: 1, name: 'Market Analysis', taskCode: 'T-1', parentId: null, department: 'Commercial', pic: 'Quang', startDate: '2026-12-01', deadline: '2026-12-20', priority: 'high', status: 'in_progress', progress: 60, description: 'Assess demand and competition for PQC–ALA', support: ['Revenue Mgmt'], notes: '' },
+      { id: 2, name: 'Demand Assessment', taskCode: 'T-2', parentId: 1, department: 'Commercial', pic: 'Quang', startDate: '2026-12-01', deadline: '2026-12-10', priority: 'high', status: 'completed', progress: 100, description: '', support: [], notes: '' },
+      { id: 3, name: 'Competitive Landscape', taskCode: 'T-3', parentId: 1, department: 'Commercial', pic: 'Ha Anh', startDate: '2026-12-05', deadline: '2026-12-15', priority: 'medium', status: 'in_progress', progress: 40, description: '', support: [], notes: '' },
+      { id: 4, name: 'GSA Selection', taskCode: 'T-4', parentId: null, department: 'Sales', pic: 'Quang', startDate: '2026-12-15', deadline: '2027-01-15', priority: 'critical', status: 'not_started', progress: 0, description: 'Select and onboard GSA for Kazakhstan market', support: ['Legal'], notes: '' },
+      { id: 5, name: 'Shortlist Candidates', taskCode: 'T-5', parentId: 4, department: 'Sales', pic: 'Quang', startDate: '2026-12-15', deadline: '2026-12-25', priority: 'high', status: 'not_started', progress: 0, description: '', support: [], notes: '' },
+      { id: 6, name: 'Contract Negotiation', taskCode: 'T-6', parentId: 4, department: 'Sales', pic: 'Quang', startDate: '2026-12-26', deadline: '2027-01-15', priority: 'critical', status: 'not_started', progress: 0, description: '', support: ['Legal'], notes: '' },
+      { id: 7, name: 'Schedule Planning', taskCode: 'T-7', parentId: null, department: 'Network', pic: 'Bao NT', startDate: '2027-01-05', deadline: '2027-02-01', priority: 'high', status: 'not_started', progress: 0, description: 'Define flight schedule and slot requests', support: ['Ops'], notes: '' },
+      { id: 8, name: 'GDS/BSP Activation', taskCode: 'T-8', parentId: null, department: 'Distribution', pic: 'Lien QTP', startDate: '2027-02-01', deadline: '2027-03-01', priority: 'medium', status: 'not_started', progress: 0, description: 'Activate GDS presence and BSP in Kazakhstan', support: ['IT'], notes: '' },
+      { id: 9, name: 'Marketing Campaign', taskCode: 'T-9', parentId: null, department: 'Marketing', pic: 'Ha Anh', startDate: '2027-03-01', deadline: '2027-04-15', priority: 'high', status: 'not_started', progress: 0, description: 'B2B and B2C launch campaign', support: ['Digital','PR'], notes: '' },
+      { id: 10, name: 'Hard Block Allocation', taskCode: 'T-10', parentId: null, department: 'Sales', pic: 'Quang', startDate: '2027-01-20', deadline: '2027-02-15', priority: 'high', status: 'not_started', progress: 0, description: 'Negotiate hard block seats with tour operators', support: ['Revenue Mgmt'], notes: '' },
+      { id: 11, name: 'Inaugural Flight', taskCode: 'T-11', parentId: null, department: 'Ops', pic: 'Cuong ND', startDate: '2027-04-20', deadline: '2027-04-30', priority: 'critical', status: 'not_started', progress: 0, description: 'Coordinate inaugural flight operations', support: ['Marketing','PR','Ground Ops'], notes: '' },
+    ]
+  };
+  // Auto-layout & connections
+  project.connections = [
+    { from: 1, to: 4, type: 'sequential' },
+    { from: 4, to: 7, type: 'dependency' },
+    { from: 7, to: 8, type: 'sequential' },
+    { from: 7, to: 10, type: 'parallel' },
+    { from: 8, to: 9, type: 'sequential' },
+    { from: 10, to: 9, type: 'dependency' },
+    { from: 9, to: 11, type: 'merge' },
+  ];
+  project.nodePositions = {
+    1: {x:60,y:40}, 2: {x:0,y:180}, 3: {x:280,y:180},
+    4: {x:360,y:40}, 7: {x:660,y:40}, 8: {x:660,y:220},
+    10: {x:960,y:40}, 9: {x:960,y:220}, 11: {x:1260,y:120},
+    5: {x:300,y:180}, 6: {x:500,y:180}
+  };
+  project.nodeSizes = {};
+  const sId = Date.now().toString();
+  activeProjectId = sId;
+  projectListData.push({ id: sId, name: project.name });
+  save();
+  document.getElementById('projectTitle').textContent = project.name;
+  updateProjectBadge();
+  renderCurrentView();
+}
+
+// ==================== INLINE EDIT ====================
+function startInlineEdit(el) {
+  if (el.querySelector('input, textarea')) return;
+  const field = el.dataset.field;
+  const taskId = parseInt(el.dataset.id);
+  const task = project.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  let currentValue = '';
+  if (field.startsWith('cf:')) { const cf = (task.customFields||[]).find(f=>f.key===field.slice(3)); currentValue = cf ? cf.value : ''; }
+  else { currentValue = task[field] || ''; }
+  const isMultiline = field === 'description';
+  const isDate = field === 'deadline' || field === 'startDate';
+  if (isMultiline) {
+    const ta = document.createElement('textarea');
+    ta.value = currentValue;
+    ta.className = 'wf-inline-input';
+    el.textContent = '';
+    el.appendChild(ta);
+    ta.focus();
+    ta.addEventListener('blur', () => finishInlineEdit(el, ta.value, field, taskId));
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape') { ta.value = currentValue; ta.blur(); } });
+  } else if (isDate) {
+    const inp = document.createElement('input');
+    inp.type = 'date'; inp.value = currentValue;
+    inp.className = 'wf-inline-input';
+    el.textContent = '';
+    el.appendChild(inp);
+    inp.focus();
+    inp.addEventListener('blur', () => finishInlineEdit(el, inp.value, field, taskId));
+    inp.addEventListener('change', () => finishInlineEdit(el, inp.value, field, taskId));
+  } else {
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.value = currentValue;
+    inp.className = 'wf-inline-input';
+    el.textContent = '';
+    el.appendChild(inp);
+    inp.focus(); inp.select();
+    inp.addEventListener('blur', () => finishInlineEdit(el, inp.value, field, taskId));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = currentValue; inp.blur(); } });
+  }
+}
+
+function finishInlineEdit(el, value, field, taskId) {
+  const task = project.tasks.find(t => t.id === taskId);
+  if (task) {
+    if (field.startsWith('cf:')) {
+      if (!task.customFields) task.customFields = [];
+      const cf = task.customFields.find(f => f.key === field.slice(3));
+      if (cf) cf.value = value; else task.customFields.push({ key: field.slice(3), value });
+    } else { task[field] = value; }
+    checkOverdue(); propagateProgress(); save();
+  }
+  renderWorkflow();
+}
+
+// ==================== DIAGRAM EXPORT ====================
+function loadScript(url) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="' + url + '"');
+    if (existing) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = url; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+async function captureDiagram() {
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  const container = document.getElementById('workflowContainer');
+  const canvas = document.getElementById('workflowCanvas');
+  const nodes = canvas.querySelectorAll('.wf-node');
+  if (nodes.length === 0) { alert('No nodes to export'); return null; }
+  // Find bounding box
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  nodes.forEach(n => {
+    const x = parseFloat(n.style.left), y = parseFloat(n.style.top);
+    const w = n.offsetWidth, h = n.offsetHeight;
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w); maxY = Math.max(maxY, y + h);
+  });
+  const pad = 60;
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  const captureW = maxX - minX, captureH = maxY - minY;
+  // Temporarily set transform to show bounding box
+  const origT = canvas.style.transform;
+  const origO = canvas.style.transformOrigin;
+  canvas.style.transform = 'translate(' + (-minX) + 'px,' + (-minY) + 'px) scale(1)';
+  canvas.style.transformOrigin = '0 0';
+  const result = await html2canvas(container, {
+    width: captureW, height: captureH,
+    backgroundColor: '#ffffff',
+    scale: 2, useCORS: true, logging: false
+  });
+  canvas.style.transform = origT;
+  canvas.style.transformOrigin = origO;
+  return result;
+}
+
+async function exportDiagramPNG() {
+  const c = await captureDiagram();
+  if (!c) return;
+  const link = document.createElement('a');
+  link.download = (project.name || 'workflow').replace(/\s+/g, '_') + '_diagram.png';
+  link.href = c.toDataURL('image/png');
+  document.body.appendChild(link); link.click(); document.body.removeChild(link);
+}
+
+async function exportDiagramPDF() {
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const c = await captureDiagram();
+  if (!c) return;
+  const imgData = c.toDataURL('image/png');
+  const { jsPDF } = window.jspdf;
+  const imgW = c.width / 2, imgH = c.height / 2;
+  const orientation = imgW > imgH ? 'landscape' : 'portrait';
+  const pdf = new jsPDF({ orientation, unit: 'px', format: [imgW + 40, imgH + 40] });
+  pdf.addImage(imgData, 'PNG', 20, 20, imgW, imgH);
+  pdf.save((project.name || 'workflow').replace(/\s+/g, '_') + '_diagram.pdf');
+}
+
+// SVG Vector Export
+function exportDiagramSVG() {
+  const nodes = document.querySelectorAll('#workflowCanvas .wf-node');
+  if (nodes.length === 0) { alert('No nodes to export'); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  nodes.forEach(n => {
+    const x = parseFloat(n.style.left), y = parseFloat(n.style.top);
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + n.offsetWidth); maxY = Math.max(maxY, y + n.offsetHeight);
+  });
+  const pad = 60;
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  const w = maxX - minX, h = maxY - minY;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${w} ${h}" width="${w}" height="${h}" style="font-family:'DM Sans',system-ui,sans-serif">`;
+  svg += `<defs><marker id="ah" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#257de0"/></marker></defs>`;
+  // Draw connectors
+  project.connections.forEach(conn => {
+    const ports = findBestPorts(conn.from, conn.to);
+    const p1 = getNodePortCenter(conn.from, ports.fromPort);
+    const p2 = getNodePortCenter(conn.to, ports.toPort);
+    if (p1.x === 0 && p1.y === 0) return;
+    let path;
+    const typeColors = { sequential:'#257de0', parallel:'#00b894', conditional:'#f2a600', dependency:'#f47230', merge:'#ee7fac' };
+    if (connectorStyle === 'straight') path = `M${p1.x},${p1.y} L${p2.x},${p2.y}`;
+    else if (connectorStyle === 'curved') { const my=(p1.y+p2.y)/2; path=`M${p1.x},${p1.y} C${p1.x},${my} ${p2.x},${my} ${p2.x},${p2.y}`; }
+    else { if(ports.fromPort==='bottom'||ports.fromPort==='top'){const my=(p1.y+p2.y)/2;path=`M${p1.x},${p1.y} L${p1.x},${my} L${p2.x},${my} L${p2.x},${p2.y}`;} else {const mx=(p1.x+p2.x)/2;path=`M${p1.x},${p1.y} L${mx},${p1.y} L${mx},${p2.y} L${p2.x},${p2.y}`;} }
+    svg += `<path d="${path}" fill="none" stroke="${typeColors[conn.type]||'#257de0'}" stroke-width="2" marker-end="url(#ah)"${conn.type==='conditional'?' stroke-dasharray="6,4"':''}/>`;
+  });
+  // Draw nodes
+  project.tasks.forEach(task => {
+    const pos = project.nodePositions[task.id]; if (!pos) return;
+    const nd = document.querySelector(`.wf-node[data-id="${task.id}"]`);
+    const nw = nd ? nd.offsetWidth : 220, nh = nd ? nd.offsetHeight : 120;
+    const s = STATUS_MAP[task.status] || STATUS_MAP.not_started;
+    svg += `<g transform="translate(${pos.x},${pos.y})">`;
+    svg += `<rect width="${nw}" height="${nh}" rx="8" fill="white" stroke="#e2e8f0" stroke-width="2"/>`;
+    svg += `<rect width="${nw}" height="28" rx="8" fill="white"/><line x1="0" y1="28" x2="${nw}" y2="28" stroke="#e2e8f0"/>`;
+    svg += `<circle cx="16" cy="14" r="5" fill="${s.hex}"/>`;
+    svg += `<text x="28" y="18" font-size="13" font-weight="700" fill="#1e293b">${escSvg(task.name)}</text>`;
+    let ty = 44;
+    if (task.description) { svg += `<text x="10" y="${ty}" font-size="10" fill="#64748b" font-style="italic">${escSvg(task.description.substring(0,40))}${task.description.length>40?'…':''}</text>`; ty += 14; }
+    const fields = [['Dept', task.department],['PIC', task.pic],['Deadline', task.deadline ? formatDate(task.deadline) : '']];
+    fields.forEach(([lbl,val]) => { if(val){ svg += `<text x="10" y="${ty}" font-size="10" fill="#94a3b8">${lbl}</text><text x="${nw-10}" y="${ty}" font-size="10" fill="#64748b" text-anchor="end">${escSvg(val)}</text>`; ty+=14; } });
+    (task.customFields||[]).forEach(cf => { svg += `<text x="10" y="${ty}" font-size="10" fill="#94a3b8">${escSvg(cf.key)}</text><text x="${nw-10}" y="${ty}" font-size="10" fill="#64748b" text-anchor="end">${escSvg(cf.value)}</text>`; ty+=14; });
+    // Progress bar
+    svg += `<rect x="10" y="${nh-12}" width="${nw-20}" height="4" rx="2" fill="#eef1f6"/>`;
+    svg += `<rect x="10" y="${nh-12}" width="${Math.max(0,(nw-20)*task.progress/100)}" height="4" rx="2" fill="${s.hex}"/>`;
+    svg += `</g>`;
+  });
+  svg += `</svg>`;
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = (project.name||'workflow').replace(/\s+/g,'_') + '_diagram.svg';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function escSvg(t) { return (t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ==================== KEYBOARD SHORTCUTS ====================
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select')) return;
+  if ((e.ctrlKey||e.metaKey) && e.key === 'c' && selectedNodeId && currentView === 'workflow') {
+    const task = project.tasks.find(t => t.id === selectedNodeId);
+    if (task) { clipboard = JSON.parse(JSON.stringify(task)); const nd = document.querySelector('.wf-node.selected'); if(nd){nd.style.outline='2px solid var(--accent)';setTimeout(()=>nd.style.outline='',300);} }
+  }
+  if ((e.ctrlKey||e.metaKey) && e.key === 'v' && clipboard && currentView === 'workflow') {
+    e.preventDefault();
+    const nt = JSON.parse(JSON.stringify(clipboard));
+    nt.id = project.nextId++;
+    nt.name += ' (Copy)';
+    nt.taskCode = 'T-' + nt.id;
+    const op = project.nodePositions[clipboard.id] || {x:100,y:100};
+    project.nodePositions[nt.id] = {x:op.x+40,y:op.y+40};
+    project.tasks.push(nt);
+    save(); renderWorkflow();
+    selectedNodeId = nt.id;
+    const nn = document.querySelector('.wf-node[data-id="'+nt.id+'"]');
+    if(nn){document.querySelectorAll('.wf-node').forEach(n=>n.classList.remove('selected'));nn.classList.add('selected');}
+  }
+  if (e.key === 'Delete' && selectedNodeId && currentView === 'workflow') {
+    if (confirm('Delete this task and its children?')) {
+      deleteTaskRecursive(selectedNodeId);
+      selectedNodeId = null;
+      save(); renderWorkflow();
+    }
+  }
+});
+
+// ==================== INIT ====================
+loadSupaConfig();
+load();
+initSupa();
+document.getElementById('projectTitle').textContent = project.name;
+updateProjectBadge();
+renderCurrentView();
+// Auto-pull on load if embedded credentials (team sharing mode)
+if (SUPA_EMBED.key && supaClient) {
+  (async () => {
+    try {
+      const { data, error } = await supaClient.from(supaConfig.table).select('*').eq('project_id', activeProjectId).single();
+      if (data && data.data && !error) {
+        project = data.data;
+        if (!project.nodeSizes) project.nodeSizes = {};
+        if (!project.nodePositions) project.nodePositions = {};
+        if (!project.connections) project.connections = [];
+        save();
+        document.getElementById('projectTitle').textContent = project.name;
+        updateProjectBadge(); renderCurrentView();
+      }
+    } catch(e) {}
+  })();
+}
+</script>
+</body>
+</html>
