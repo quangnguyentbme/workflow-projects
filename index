@@ -549,6 +549,7 @@ textarea.wf-inline-input{resize:vertical;min-height:36px;font-size:11px;line-hei
         <div class="form-group"><label>Anon Key</label><input class="form-input" id="spaKey" placeholder="eyJhbGciOi..." type="password"></div>
         <div class="form-group"><label>Table Name</label><input class="form-input" id="spaTable" value="workflow_projects"></div>
         <p style="font-size:11px;color:var(--text-3);margin-top:4px">Create table: <code style="font-size:10px;background:var(--bg);padding:2px 4px;border-radius:3px">CREATE TABLE workflow_projects (project_id TEXT PRIMARY KEY, name TEXT, data JSONB, updated_at TIMESTAMPTZ DEFAULT now());</code></p>
+        <div style="margin-top:8px;padding:8px 10px;background:var(--accent-light);border-radius:var(--radius);font-size:11px;color:var(--accent)">💡 <strong>Team sharing:</strong> Để cả team xem chung data, mở file HTML bằng text editor → tìm <code>SUPA_EMBED</code> → paste anon key vào dòng <code>key: ''</code></div>
       </div>
     </div>
     <div class="modal-footer">
@@ -632,10 +633,22 @@ function statusIcon(status, size) {
 }
 
 // Supabase state
+// ▼▼▼ TEAM SHARING: paste your anon key below to auto-connect for everyone ▼▼▼
+const SUPA_EMBED = {
+  url: 'https://mvxemtvhioomjxaygksl.supabase.co',
+  key: '',  // ← PASTE ANON KEY HERE for team sharing
+  table: 'workflow_projects'
+};
+// ▲▲▲ END TEAM SHARING CONFIG ▲▲▲
 let supaClient = null;
 let supaConfig = { url: 'https://mvxemtvhioomjxaygksl.supabase.co', key: '', table: 'workflow_projects' };
 
 function loadSupaConfig() {
+  // If embedded key exists, use it as default (team sharing mode)
+  if (SUPA_EMBED.key) {
+    supaConfig = { ...SUPA_EMBED };
+    return;
+  }
   try { const c = localStorage.getItem('wfpro_supa_config'); if (c) supaConfig = JSON.parse(c); } catch(e) {}
 }
 function saveSupaConfig() {
@@ -2024,6 +2037,23 @@ initSupa();
 document.getElementById('projectTitle').textContent = project.name;
 updateProjectBadge();
 renderCurrentView();
+// Auto-pull on load if embedded credentials (team sharing mode)
+if (SUPA_EMBED.key && supaClient) {
+  (async () => {
+    try {
+      const { data, error } = await supaClient.from(supaConfig.table).select('*').eq('project_id', activeProjectId).single();
+      if (data && data.data && !error) {
+        project = data.data;
+        if (!project.nodeSizes) project.nodeSizes = {};
+        if (!project.nodePositions) project.nodePositions = {};
+        if (!project.connections) project.connections = [];
+        save();
+        document.getElementById('projectTitle').textContent = project.name;
+        updateProjectBadge(); renderCurrentView();
+      }
+    } catch(e) {}
+  })();
+}
 </script>
 </body>
 </html>
