@@ -303,6 +303,7 @@ textarea.wf-inline-input{resize:vertical;min-height:36px;font-size:11px;line-hei
       <button class="sync-btn" onclick="pushToCloud()" title="Push to Supabase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/></svg> Push</button>
       <button class="sync-btn" onclick="pullFromCloud()" title="Pull from Supabase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 15 3 19 7 23"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg> Pull</button>
     </div>
+    <button class="sync-btn" style="margin:0 12px;width:calc(100% - 24px)" onclick="showHistory()" title="View history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> History</button>
     <div class="supa-status" id="supaStatus">○ Not connected</div>
     <div class="nav-label" style="margin-top:8px">Settings</div>
     <div class="nav-item" onclick="openProjectModal()">
@@ -636,7 +637,7 @@ function statusIcon(status, size) {
 // ▼▼▼ TEAM SHARING: paste your anon key below to auto-connect for everyone ▼▼▼
 const SUPA_EMBED = {
   url: 'https://mvxemtvhioomjxaygksl.supabase.co',
-  key: '',  // ← PASTE ANON KEY HERE for team sharing
+  key: 'sb_publishable_aF1jtYe7hvtDoJx-lCO3mA_NlTxezKp',
   table: 'workflow_projects'
 };
 // ▲▲▲ END TEAM SHARING CONFIG ▲▲▲
@@ -668,13 +669,24 @@ async function pushToCloud() {
   if (!supaClient) { alert('Configure Supabase in Project Settings first'); return; }
   const btn = event.target.closest('.sync-btn'); if(btn) btn.textContent = 'Pushing…';
   try {
+    const now = new Date().toISOString();
     const { error } = await supaClient.from(supaConfig.table).upsert({
       project_id: activeProjectId,
       name: project.name,
       data: project,
-      updated_at: new Date().toISOString()
+      updated_at: now
     }, { onConflict: 'project_id' });
     if (error) throw error;
+    // Save history snapshot
+    try {
+      await supaClient.from('workflow_history').insert({
+        project_id: activeProjectId,
+        name: project.name,
+        data: project,
+        saved_at: now,
+        saved_by: project.owner || 'unknown'
+      });
+    } catch(he) { /* history table may not exist yet, ignore */ }
     if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Done';
     setTimeout(() => { if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/></svg> Push'; }, 1500);
   } catch(e) { alert('Push failed: ' + e.message); if(btn) btn.textContent = 'Push'; }
@@ -697,6 +709,55 @@ async function pullFromCloud() {
       setTimeout(() => { if(btn) btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 15 3 19 7 23"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg> Pull'; }, 1500);
     } else { alert('No cloud data found for this project'); if(btn) btn.textContent = 'Pull'; }
   } catch(e) { alert('Pull failed: ' + e.message); if(btn) btn.textContent = 'Pull'; }
+}
+
+// History viewer
+async function showHistory() {
+  if (!supaClient) { alert('Connect Supabase first'); return; }
+  try {
+    const { data, error } = await supaClient.from('workflow_history')
+      .select('id,project_id,name,saved_at,saved_by')
+      .eq('project_id', activeProjectId)
+      .order('saved_at', { ascending: false })
+      .limit(30);
+    if (error) { alert('History table not found. Run the SQL to create it first.'); return; }
+    if (!data || data.length === 0) { alert('No history yet. Push to save the first snapshot.'); return; }
+    let html = '<div style="max-height:400px;overflow:auto"><table style="width:100%;font-size:12px;border-collapse:collapse">';
+    html += '<tr style="border-bottom:2px solid var(--border)"><th style="padding:8px;text-align:left">#</th><th style="padding:8px;text-align:left">Date</th><th style="padding:8px;text-align:left">By</th><th style="padding:8px"></th></tr>';
+    data.forEach((h, i) => {
+      const d = new Date(h.saved_at);
+      const ds = d.toLocaleDateString('vi-VN') + ' ' + d.toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit'});
+      html += `<tr style="border-bottom:1px solid var(--border)">`;
+      html += `<td style="padding:6px 8px;color:var(--text-3)">${data.length - i}</td>`;
+      html += `<td style="padding:6px 8px">${ds}</td>`;
+      html += `<td style="padding:6px 8px;color:var(--text-2)">${h.saved_by || '—'}</td>`;
+      html += `<td style="padding:6px 8px"><button class="btn btn-sm" onclick="restoreHistory(${h.id})">Restore</button></td>`;
+      html += `</tr>`;
+    });
+    html += '</table></div>';
+    const modal = document.getElementById('taskModal');
+    document.getElementById('taskModalTitle').textContent = 'Version History';
+    document.getElementById('taskForm').innerHTML = html + '<div style="margin-top:12px;text-align:right"><button class="btn" onclick="closeTaskModal()">Close</button></div>';
+    modal.classList.add('open');
+  } catch(e) { alert('Error: ' + e.message); }
+}
+async function restoreHistory(histId) {
+  if (!confirm('Restore this version? Current data will be overwritten.')) return;
+  try {
+    const { data, error } = await supaClient.from('workflow_history').select('data').eq('id', histId).single();
+    if (error) throw error;
+    if (data && data.data) {
+      project = data.data;
+      if (!project.nodeSizes) project.nodeSizes = {};
+      if (!project.nodePositions) project.nodePositions = {};
+      if (!project.connections) project.connections = [];
+      save();
+      document.getElementById('projectTitle').textContent = project.name;
+      updateProjectBadge(); renderCurrentView();
+      closeTaskModal();
+      alert('Restored successfully!');
+    }
+  } catch(e) { alert('Restore failed: ' + e.message); }
 }
 
 let currentView = 'overview';
